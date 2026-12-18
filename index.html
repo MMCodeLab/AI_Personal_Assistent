@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#040813">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<title>Jarvis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-v="chat">
+<canvas id="stage"></canvas><canvas id="fx"></canvas>
+<header id="top">
+  <div><h1 id="title">JARVIS</h1><p id="status"><i></i><span>Attivo e in ascolto</span></p></div>
+  <button class="ib" id="homeBtn" aria-label="Home">
+    <svg class="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>
+    <svg class="i-back" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+  </button>
+</header>
+<div id="dock">
+  <p id="caption">Come posso aiutarti oggi?</p>
+  <form id="form" autocomplete="off">
+    <input id="inp" placeholder="Scrivi o chiedi qualcosa..." enterkeyhint="send">
+    <button type="button" class="rb" id="mic" aria-label="Microfono"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
+    <button type="submit" class="rb" aria-label="Invia"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7-8-1z"/></svg></button>
+  </form>
+</div>
+<section id="home">
+  <div id="last" class="card"></div>
+  <div id="tiles">
+    <button class="tile card" data-k="avatar" id="tAv"><i class="ti"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></i><span>Avatar</span><small>Colori, voce, nome</small></button>
+    <button class="tile card" data-k="chats"><i class="ti"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></i><span>Chat</span><small id="nchat">0 chat</small></button>
+    <button class="tile card" data-k="cal"><i class="ti"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i><span>Calendario</span><small>Giornata · non collegato</small></button>
+    <button class="tile card" data-k="set"><i class="ti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></i><span>Impostazioni</span><small>Feedback e prove</small></button>
+  </div>
+</section>
+<div id="sheet"><div id="sp"></div></div>
+<script src="assets/ref.js"></script>
+<script src="js/config.js"></script>
+<script src="js/particles.js"></script>
+<script src="js/assistant.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
