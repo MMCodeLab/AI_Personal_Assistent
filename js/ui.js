@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s), g = id => document.getElementById(id),
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function insets() { const dk = $('#dock').getBoundingClientRect(); Avatar.setInsets({ top: $('#top').offsetHeight, bottom: innerHeight - dk.top + 44 }); }
 function go(v) {
-  B.dataset.v = v; Avatar.run(v === 'chat'); $('#title').textContent = v === 'chat' ? d.cfg.name.toUpperCase() : 'HOME';
+  B.dataset.v = v; if (v !== 'chat') Assistant.leave(); Avatar.run(v === 'chat'); $('#title').textContent = v === 'chat' ? d.cfg.name.toUpperCase() : 'HOME';
   if (v === 'chat') { Assistant.status(); insets(); } else { $('#status span').textContent = 'Benvenuto'; renderHome(); }
 }
 function renderHome() {
@@ -19,13 +19,10 @@ g('sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
 
 function avatarSheet() {
   const c = d.cfg.colors, L = { listening: 'Ascolto', thinking: 'Sta cercando / pensa', speaking: 'Parla' };
-  sheet('Avatar', `<label>Nome<input id="fn" maxlength="20" value="${esc(d.cfg.name)}"></label><label>Voce<select id="fv"></select></label>` +
+  sheet('Avatar', `<label>Nome<input id="fn" maxlength="20" value="${esc(d.cfg.name)}"></label>` +
     Object.keys(L).map(k => `<div class="row"><span>${L[k]}</span><input type="color" data-k="${k}" value="${c[k]}"><button class="btn" data-t="${k}">Prova</button></div>`).join('') +
     '<button class="btn" id="fr">Ripristina colori</button>', p => {
-    const sel = g('fv'), fill = () => { if (!('speechSynthesis' in window)) return; const vs = speechSynthesis.getVoices(), it = vs.filter(v => v.lang.startsWith('it')), l = (it.length ? it : vs).sort((a, b) => Assistant.voiceScore(b) - Assistant.voiceScore(a));
-      sel.innerHTML = '<option value="">Automatica</option>' + l.map(v => `<option value="${esc(v.voiceURI)}"${v.voiceURI === d.cfg.voice ? ' selected' : ''}>${esc(v.name)}</option>`).join(''); };
-    fill(); if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = fill;
-    g('fn').oninput = e => { d.cfg.name = e.target.value || 'Jarvis'; S.save(); }; sel.onchange = e => { d.cfg.voice = e.target.value; S.save(); };
+    g('fn').oninput = e => { d.cfg.name = e.target.value || 'Jarvis'; S.save(); };
     p.querySelectorAll('input[type=color]').forEach(i => i.oninput = () => { d.cfg.colors[i.dataset.k] = i.value; S.save(); Avatar.setColors({ ...d.cfg.colors }); });
     p.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { close(); go('chat'); Assistant.demo(b.dataset.t); });
     g('fr').onclick = () => { d.cfg.colors = { ...S.DEF.colors }; S.save(); Avatar.setColors({ ...d.cfg.colors }); avatarSheet(); };
@@ -55,9 +52,21 @@ function setSheet() {
 document.querySelectorAll('.tile').forEach(t => t.onclick = () => ({ avatar: avatarSheet, chats: chatsSheet, cal: calSheet, set: setSheet })[t.dataset.k]());
 g('homeBtn').onclick = () => go(B.dataset.v === 'chat' ? 'home' : 'chat');
 g('form').onsubmit = e => { e.preventDefault(); const i = g('inp'), t = i.value; i.value = ''; Assistant.send(t); };
-g('mic').onclick = () => Assistant.listen();
+g('mic').onclick = () => Assistant.toggleConv();
 addEventListener('resize', () => B.dataset.v === 'chat' && insets());
 Avatar.setColors({ ...d.cfg.colors }); $('#title').textContent = d.cfg.name.toUpperCase();
 Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { insets(); Assistant.reset(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// ---- telefono: niente zoom, tastiera, scorciatoia spazio (solo computer) ----
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lt = 0; document.addEventListener('touchend', e => { const n = Date.now(); if (n - lt < 300 && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) e.preventDefault(); lt = n; }, { passive: false });
+const vv = window.visualViewport;
+if (vv) { const kb = () => { document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'); if (document.activeElement && document.activeElement.id === 'inp') scrollTo(0, 0); }; vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); }
+addEventListener('keydown', e => {
+  if (!Assistant.DESK || e.code !== 'Space' || e.repeat || B.dataset.v !== 'chat' || g('sheet').classList.contains('on')) return;
+  const t = e.target; if (t && (/INPUT|TEXTAREA|SELECT|BUTTON/.test(t.tagName) || t.isContentEditable)) return;
+  e.preventDefault(); Assistant.toggleConv();
+});
+Assistant.initVoice();
 })();

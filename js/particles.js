@@ -2,6 +2,8 @@
 'use strict';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mobile = Math.min(innerWidth, innerHeight) < 700 || matchMedia('(pointer:coarse)').matches;
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const WK = IOS || /^((?!chrome|android).)*safari/i.test(navigator.userAgent);   // Safari/WebKit
 const TOTAL = mobile ? 18000 : 32000, DUR = reduce ? .8 : 2.8;
 const cv = document.getElementById('stage'), ctx = cv.getContext('2d');
 const fxc = document.getElementById('fx'), fc = fxc.getContext('2d');
@@ -17,7 +19,9 @@ let ins = { top: 70, bottom: 170 }, R = { x0: 0, y0: 0, rw: 1, rh: 1 };
 let lv = 0, lvT = 0, vis = 0, spd = 1, cur = hex(DEF.listening), tgt = cur, tintA = 0, tintAT = 0;
 const hx = new Float32Array(TOTAL), hy = new Float32Array(TOTAL), ph = new Float32Array(TOTAL), ux = new Float32Array(TOTAL), uy = new Float32Array(TOTAL),
   tx = new Float32Array(TOTAL), ty = new Float32Array(TOTAL), sz = new Float32Array(TOTAL), dl = new Float32Array(TOTAL), dir = new Float32Array(TOTAL),
-  fw = new Float32Array(TOTAL), dust = new Uint8Array(TOTAL), col = new Array(TOTAL);
+  fw = new Float32Array(TOTAL), dust = new Uint8Array(TOTAL), ck = new Uint16Array(TOTAL);
+const NB = 1331, bs = new Uint32Array(NB + 1), order = new Uint32Array(TOTAL),
+  bcs = Array.from({ length: NB }, (_, k) => `rgb(${Math.round(((k / 121) | 0) * 25.5)},${Math.round((((k / 11) | 0) % 11) * 25.5)},${Math.round((k % 11) * 25.5)})`);   // particelle raggruppate per colore: molto più veloce su Safari
 
 // rete di nodi nella testa (coordinate normalizzate sull'immagine)
 const NODES = [[.44,.25],[.48,.24],[.53,.25],[.57,.27],[.41,.29],[.46,.30],[.51,.30],[.56,.31],[.60,.30],[.43,.34],[.49,.34],[.55,.35],[.40,.38],[.45,.385],[.50,.38],[.55,.385],[.60,.38],[.43,.42],[.48,.43],[.52,.43],[.57,.42],[.46,.465],[.50,.47],[.54,.465],[.44,.50],[.50,.51],[.56,.50],[.50,.545]];
@@ -36,7 +40,7 @@ const waves = []; let lastWave = 0;
 const WD = new Float32Array(96), WT = new Float32Array(96); let wTs = 0;
 
 function resize() {
-  DPR = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); W = innerWidth; H = innerHeight;
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
   for (const c of [cv, fxc]) { c.width = W * DPR; c.height = H * DPR; c.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0); }
   layout();
 }
@@ -56,7 +60,7 @@ function sample(image) {
   const d = g.getImageData(0, 0, w, h).data, cdf = new Float32Array(w * h); let sum = 0;
   for (let i = 0; i < w * h; i++) { const l = (.2126*d[4*i] + .7152*d[4*i+1] + .0722*d[4*i+2]) / 255; sum += Math.pow(l, 1.8) + .0015; cdf[i] = sum; }
   const pick = r => { let lo = 0, hi = cdf.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; cdf[m] < r ? lo = m + 1 : hi = m; } return lo; };
-  const mk = (R_, G, B, l, dim) => { const m = Math.max(R_, G, B, 1), f = (.35 + .45*l) * dim * 255 / m; return `rgb(${q(R_*f)},${q(G*f)},${q(B*f)})`; };
+  const mk = (R_, G, B, l, dim) => { const m = Math.max(R_, G, B, 1), f = (.35 + .45*l) * dim / m, kq = v => Math.min(10, Math.round(v * f * 10)); return (kq(R_) * 11 + kq(G)) * 11 + kq(B); };
   for (let k = 0; k < TOTAL; k++) {
     dir[k] = Math.random() < .5 ? -1 : 1; ph[k] = Math.random() * 6.283;
     const isD = Math.random() < .14; dust[k] = isD ? 1 : 0;
@@ -64,10 +68,12 @@ function sample(image) {
     let u = (px + Math.random()) / w, v = (py + Math.random()) / h;
     const Rr = d[4*i0], G = d[4*i0+1], B = d[4*i0+2], l = (.2126*Rr + .7152*G + .0722*B) / 255;
     if (isD) { const a = Math.random() * 6.283, r = Math.pow(Math.random(), 1.6) * .14; u += Math.cos(a) * r * .8; v += Math.sin(a) * r; }
-    ux[k] = u; uy[k] = v; col[k] = mk(Rr, G, B, l, isD ? .8 : 1);
+    ux[k] = u; uy[k] = v; ck[k] = mk(Rr, G, B, l, isD ? .8 : 1);
     sz[k] = isD ? .5 + Math.random() * 1.1 : .7 + l * 1.3 + Math.random() * .6;
     fw[k] = isD ? .4 : (v > .2 && v < .56 && Math.abs(u - .5) < .2 ? 1 : .22);
   }
+  bs.fill(0); for (let k = 0; k < TOTAL; k++) bs[ck[k] + 1]++; for (let b = 0; b < NB; b++) bs[b + 1] += bs[b];
+  const fp = bs.slice(0, NB); for (let k = 0; k < TOTAL; k++) order[fp[ck[k]]++] = k;
   layout();
 }
 function loadImage(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => { sample(im); res(); }; im.onerror = rej; im.src = src; }); }
@@ -77,7 +83,7 @@ function retarget() {
 }
 
 function fxDraw(t, dt) {
-  fc.globalCompositeOperation = 'destination-out'; fc.globalAlpha = 1; fc.fillStyle = `rgba(0,0,0,${reduce ? 1 : .24})`; fc.fillRect(0, 0, W, H);
+  fc.globalCompositeOperation = 'destination-out'; fc.globalAlpha = 1; fc.fillStyle = `rgba(0,0,0,${reduce || WK ? 1 : .24})`; fc.fillRect(0, 0, W, H);
   fc.globalCompositeOperation = 'lighter';
   const P = (u, v) => [R.x0 + u * R.rw, R.y0 + v * R.rh], cs = rgb(cur), warm = mix([255,176,96], cur, tintA * .8), speak = st === 'speaking', think = st === 'thinking';
   // bokeh
@@ -141,7 +147,9 @@ function frame(now) {
   const A = reduce ? 5 : 36, cx = R.x0 + R.rw * .5, cy = R.y0 + R.rh * .4, sp = reduce ? .3 : 1, speak = st === 'speaking';
   const amp = speak ? lv * 4.5 * sp : 0, scl = 1 + (speak ? lv * .014 * sp : 0) + (reduce ? 0 : .004 * Math.sin(t * 1.2));
   const scan = st === 'thinking' ? (t * .6 % 1.2) - .1 : -9, tm = t - modeT; let done = true;
-  for (let i = 0; i < drawN; i++) {
+  const frac = drawN / TOTAL, mS = 1 / DPR;
+  for (let b = 0; b < NB; b++) { const s0 = bs[b], e0 = s0 + Math.ceil((bs[b + 1] - s0) * frac); if (e0 <= s0) continue; ctx.fillStyle = bcs[b];
+  for (let j = s0; j < e0; j++) { const i = order[j];
     const p_ = ph[i]; let dxp = 0, dyp = 0, fxp = 0, fyp = 0, x, y;
     if (mode !== 'formed') { const f = .15 + (p_ % 1) * .25;
       dxp = hx[i] + A*Math.sin(t*f + p_) + A*.6*Math.sin(t*f*2.3 + p_*1.7); dyp = hy[i] + A*Math.cos(t*f*.9 + p_) + A*.6*Math.cos(t*f*1.9 + p_*2.1); }
@@ -159,8 +167,8 @@ function frame(now) {
         x = fxp + (rx*c - ry*s) * rem; y = fyp + (rx*s + ry*c) * rem; }
       else { x = fxp + (dxp - fxp) * e; y = fyp + (dyp - fyp) * e; } }
     let s = sz[i]; if (scan > -1) { const dd = Math.abs(uy[i] - scan); if (dd < .05) s *= 1 + 1.4 * (1 - dd / .05); }
-    ctx.fillStyle = col[i]; ctx.fillRect(x, y, s, s);
-  }
+    if (s < mS) s = mS; ctx.fillRect(Math.round(x * DPR) / DPR, Math.round(y * DPR) / DPR, s, s);   // pixel pieni: niente sfocatura su Retina
+  } }
   if (done && mode === 'forming') mode = 'formed'; if (done && mode === 'dispersing') mode = 'dispersed';
   if (tintA > .01) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(${cur[0]|0},${cur[1]|0},${cur[2]|0},${tintA})`; ctx.fillRect(0, 0, W, H); }
   ctx.globalCompositeOperation = 'source-over';

@@ -73,3 +73,12 @@ body[data-v=home] #home{display:flex}
   opacity: 0;
   transform: translateX(-50%) translateY(-40px);
 }
+/* ---- telefono ---- */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation;overscroll-behavior:none}
+body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+#dock{transform:translateY(calc(var(--kb,0px) * -1));transition:transform .15s}
+#top{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+.ib,.rb{width:44px;height:44px}
+#caption{text-shadow:0 0 12px rgba(2,8,20,.95),0 0 3px rgba(2,8,20,.9)}
+@media (max-width:600px){#caption{max-width:88%;font-size:1.05rem;bottom:118px}#home{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}}
