@@ -1,5 +1,5 @@
 (() => {
-const DEF = { name: 'Jarvis', voice: '', wake: 'ehi jarvis', colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
+const DEF = { name: 'Jarvis', voice: '', wake: 'ehi jarvis', barge: false, wakeOn: false, colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
 let d = null; try { d = JSON.parse(localStorage.getItem('jv')); } catch (e) {}
 d = d || {}; d.chats = d.chats || []; d.fb = d.fb || [];
 d.cfg = { ...DEF, ...(d.cfg || {}), colors: { ...DEF.colors, ...((d.cfg || {}).colors || {}) } };
@@ -20,18 +20,21 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const STOP = /\b(fermati|ferma|stop|basta|zitto|zitta|silenzio|aspetta|un attimo)\b/;
 const STOPONLY = /^(ok\s+|va bene\s+)?(fermati|ferma|stop|basta|zitto|zitta|silenzio|aspetta|un attimo)[\s.!]*$/;
 const words = s => s.toLowerCase().replace(/[^a-zàèéìòù0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+const lev = (a, b) => { const m = [...Array(a.length + 1)].map((_, i) => [i]); for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i-1][j] + 1, m[i][j-1] + 1, m[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return m[a.length][b.length]; };
 const NOPERM = 'Permesso al microfono negato. Controllalo nelle impostazioni del browser (su iPhone anche Siri e Dettatura devono essere attivi).';
 const ERR = { 'not-allowed': NOPERM, 'service-not-allowed': NOPERM, 'audio-capture': 'Non trovo il microfono.', 'network': 'Il riconoscimento vocale ha bisogno di internet.', 'language-not-supported': 'Lingua non supportata dal riconoscimento vocale.' };
 
 const Assistant = {
-  DESK, FULL, conv: false, micOn: false, sid: 0, rid: 0, sayW: new Set(),
+  DESK, FULL, conv: false, micOn: false, sid: 0, rid: 0, sayW: new Set(), sayEnd: 0,
+  dup() { return FULL && !!d.cfg.barge; },   // interruzione a voce: spenta di default (con le casse sente la sua stessa voce)
   status(s) { $('#status span').textContent = TXT[s || Avatar.getState()] || TXT.listening; },
   caption(t, live) {
     const el = $('#caption'); if (!el) return; clearTimeout(this.ct);
-    const show = () => { el.textContent = t || ''; el.classList.remove('fade-up'); };
+    const show = () => { el.textContent = (t || '').slice(-90); el.classList.remove('fade-up'); };
     if (!live && el.textContent.trim() && el.textContent !== t) { el.classList.add('fade-up'); this.ct = setTimeout(show, 750); } else show();
   },
-  reset() { const c = d.chats.find(c => c.id === d.cur), a = c && c.msgs.filter(m => m.r === 'ai').pop(); this.caption(a ? a.t : 'Come posso aiutarti oggi?'); this.status(); },
+  reset() { const c = d.chats.find(c => c.id === d.cur); this.caption(c && c.msgs.length ? '' : 'Come posso aiutarti oggi?', true); this.status(); this.onMsg && this.onMsg(true); },
   toListening() { Avatar.setState('listening'); this.status('listening'); },
   idle() { Avatar.setState('listening'); Avatar.setLevel(0); this.status('listening'); clearTimeout(this.rt); this.rt = setTimeout(() => this.rest(), 4000); },
   rest() { const i = $('#inp'); if (this.conv || this.micOn || (document.activeElement === i && i.value)) { this.rt = setTimeout(() => this.rest(), 4000); return; } Avatar.setState('idle'); this.status('idle'); },
@@ -55,9 +58,9 @@ const Assistant = {
       speechSynthesis.addEventListener('voiceschanged', on); tm = setTimeout(done, speechSynthesis.getVoices().length ? 400 : 2500); }));
   },
   unlock() { if (this.unl || !TTS) return; this.unl = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} },   // iOS: la prima voce va avviata da un tocco
-  stopSpeaking() { this.sid++; try { speechSynthesis.cancel(); } catch (e) {} clearInterval(this.anim); Avatar.setLevel(0); this.say = ''; },
+  stopSpeaking() { this.sid++; this.sayEnd = Date.now(); try { speechSynthesis.cancel(); } catch (e) {} clearInterval(this.anim); Avatar.setLevel(0); this.say = ''; },
   async speak(text) {
-    if (!text) return; const sid = ++this.sid; try { speechSynthesis.cancel(); } catch (e) {}
+    if (!text) return; this.wakeStop(); const sid = ++this.sid; try { speechSynthesis.cancel(); } catch (e) {}
     this.say = text; this.sayW = new Set(words(text)); this.lastAct = Date.now();
     if (TTS) await this.initVoice(); if (sid !== this.sid) return;
     clearTimeout(this.rt); Avatar.setState('speaking'); this.status('speaking'); Avatar.setLevel(.6); this.spStart = Date.now();
@@ -67,17 +70,17 @@ const Assistant = {
     const u = new SpeechSynthesisUtterance(text); u.lang = 'it-IT'; u.rate = 1; u.pitch = 1; const v = this.voice(); if (v) u.voice = v;
     u.onend = end; u.onerror = end; setTimeout(() => { if (sid === this.sid) speechSynthesis.speak(u); }, 80);
   },
-  after() { if (this.conv) { this.toListening(); if (!this.rec) this.startRec(); } else this.idle(); },   // fine del parlato
+  after() { this.sayEnd = Date.now(); if (this.conv) { this.toListening(); if (!this.rec) setTimeout(() => this.conv && Avatar.getState() === 'listening' && this.startRec(), this.dup() ? 0 : 700); } else { this.idle(); setTimeout(() => this.wakeStart(), 800); } },   // fine del parlato: riascolta dopo una pausa (niente eco)
 
   // ---------- AI ----------
   async send(text) {
     text = (text || '').trim(); if (!text) return;
     this.unlock(); this.stopSpeaking(); if (this.ctl) { this.ctl.cancelled = true; this.ctl.abort(); }
-    clearTimeout(this.rt); this.lastAct = Date.now(); Store.add('user', text); this.caption(text); Avatar.setState('thinking'); this.status('thinking');
-    if (this.rec && !FULL) { try { this.rec.stop(); } catch (e) {} }   // telefoni: il microfono riparte quando ha finito di parlare
+    clearTimeout(this.rt); this.lastAct = Date.now(); Store.add('user', text); this.caption('', true); this.onMsg && this.onMsg(); Avatar.setState('thinking'); this.status('thinking');
+    if (this.rec && !this.dup()) { try { this.rec.stop(); } catch (e) {} }   // telefoni: il microfono riparte quando ha finito di parlare
     const my = ++this.rid, hist = Store.cur().msgs.map(m => ({ role: m.r === 'ai' ? 'assistant' : 'user', content: m.t }));
     const reply = await this.think(hist); if (reply == null || my !== this.rid) return;
-    Store.add('ai', reply); this.caption(reply); this.speak(reply);
+    Store.add('ai', reply); this.onMsg && this.onMsg(); this.speak(reply);
   },
   async think(hist) {
     const url = (window.JARVIS || {}).WORKER_URL;
@@ -93,13 +96,13 @@ const Assistant = {
 
   // ---------- conversazione continua ----------
   toggleConv() {
-    if (this.conv && Avatar.getState() === 'speaking' && !FULL) { this.stopSpeaking(); this.toListening(); this.startRec(); return; }   // telefono: un tocco lo interrompe
+    if (this.conv && Avatar.getState() === 'speaking' && !this.dup()) { this.stopSpeaking(); this.toListening(); this.startRec(); return; }   // telefono: un tocco lo interrompe
     this.conv ? this.stopConv() : this.startConv();
   },
   startConv() {
     if (!SR) { this.caption('Il riconoscimento vocale non è disponibile qui. Prova ad aprire l’app in Safari o Chrome (non dalla schermata Home).'); return; }
     this.unlock(); clearTimeout(this.rt); this.conv = true; this.micOn = true; this.lastAct = Date.now(); this.fast = 0; this.okOnce = false;
-    $('#mic').classList.add('on'); this.toListening(); this.caption('Ti ascolto…');
+    $('#mic').classList.add('on'); this.wakeStop(); this.onMode && this.onMode('voice'); this.toListening(); this.caption('Ti ascolto…');
     this.wd = setInterval(() => { if (this.conv && Avatar.getState() === 'listening' && Date.now() - this.lastAct > 90000) this.stopConv('Conversazione chiusa per inattività.'); }, 5000);
     if (FULL) this.tap().then(() => this.conv && this.startRec()); else { this.startRec(); this.tick(); }
   },
@@ -107,10 +110,11 @@ const Assistant = {
     const was = this.conv; this.conv = false; this.micOn = false; clearInterval(this.wd); clearInterval(this.tk);
     if (this.rec) { const r = this.rec; this.rec = null; try { r.stop(); } catch (e) {} }
     $('#mic').classList.remove('on'); Avatar.setWave(null); if (!was) return;
+    this.onMode && this.onMode('chat'); setTimeout(() => this.wakeStart(), 1000);
     this.stopSpeaking(); if (this.ctl) { this.ctl.cancelled = true; this.ctl.abort(); } this.rid++;
     this.idle(); if (msg) this.caption(msg);
   },
-  leave() { this.stopConv(); this.stopSpeaking(); },
+  leave() { this.stopConv(); this.stopSpeaking(); this.wakeStop(); },
   startRec() {
     if (this.rec || !this.conv) return; const r = new SR(); this.rec = r; this.t0 = Date.now();
     r.lang = 'it-IT'; r.interimResults = true; r.continuous = FULL; r.maxAlternatives = 1;
@@ -120,10 +124,10 @@ const Assistant = {
     r.onerror = e => this.onErr(e);
     r.onend = () => {
       if (this.rec === r) this.rec = null; if (!this.conv) return;
-      if (!FULL && Avatar.getState() !== 'listening') return;          // telefono: riparte da solo a fine risposta
+      if (!this.dup() && Avatar.getState() !== 'listening') return;          // telefono: riparte da solo a fine risposta
       this.fast = Date.now() - this.t0 < 700 ? this.fast + 1 : 0;
       if (this.fast > 6) return this.stopConv('Il microfono si ferma subito: riprova con il tasto.');
-      setTimeout(() => this.conv && !this.rec && (FULL || Avatar.getState() === 'listening') && this.startRec(), 250);
+      setTimeout(() => this.conv && !this.rec && (this.dup() || Avatar.getState() === 'listening') && this.startRec(), 250);
     };
     try { r.start(); } catch (e) { this.rec = null; this.stopConv('Non riesco ad avviare il microfono: tocca di nuovo il tasto.'); }
   },
@@ -137,6 +141,7 @@ const Assistant = {
     let interim = '', fin = '';
     for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; e.results[i].isFinal ? fin += t : interim += t; }
     const text = (fin || interim).trim(); if (!text) return;
+    if (Date.now() - this.sayEnd < 5000 && Avatar.getState() !== 'speaking' && this.isEcho(text)) return;   // eco della sua voce: ignorato
     this.lastIn = this.lastAct = Date.now();
     if (Avatar.getState() === 'speaking') {                        // interruzione a voce (solo computer)
       const fresh = words(text).filter(w => !this.sayW.has(w)).length;   // parole che non sono l'eco della sua voce
@@ -166,9 +171,32 @@ const Assistant = {
         Avatar.setWave(arr); requestAnimationFrame(loop); }; loop();
     } catch (e) {}
   },
+  isEcho(text) { const w = words(text); if (!w.length || !this.sayW.size) return false; const hit = w.filter(x => this.sayW.has(x)).length; return hit / w.length >= (w.length <= 2 ? 1 : .6); },   // ha sentito la sua stessa voce?
+  nameTokens() { return [...new Set([d.cfg.name, ...String(d.cfg.wake || '').split(',')].flatMap(s => words(s)).filter(w => !['ehi', 'hey', 'ei', 'ok', 'okay'].includes(w)))]; },
+  heard(text) { const w = words(text), tk = this.nameTokens();   // c'è il suo nome? restituisce il resto della frase
+    for (let i = 0; i < w.length; i++) if (tk.some(t => lev(w[i], t) <= (t.length >= 6 ? 2 : t.length >= 4 ? 1 : 0))) return w.slice(i + 1).join(' '); return null; },
+  wakeStart() {   // chiamata a voce: solo computer, a pagina aperta
+    if (!SR || !DESK || !d.cfg.wakeOn || this.conv || this.wrec || document.hidden || document.body.dataset.v !== 'chat' || ['speaking', 'thinking'].includes(Avatar.getState())) return;
+    const r = new SR(); this.wrec = r; r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => {
+      if (this.conv || Avatar.getState() === 'speaking') return;
+      let t = ''; for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
+      if (Date.now() - this.sayEnd < 3000 && this.isEcho(t)) return;
+      const rem = this.heard(t); if (rem == null) return;
+      this.wtxt = rem; Avatar.setState('listening'); this.status('listening');
+      if (!this.wt) this.wt = setTimeout(() => this.wakeFire(), 1300);
+      if (e.results[e.results.length - 1].isFinal) this.wakeFire();
+    };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { d.cfg.wakeOn = false; save(); this.wakeStop(); this.caption(NOPERM); } };
+    r.onend = () => { if (this.wrec === r) this.wrec = null; setTimeout(() => this.wakeStart(), 400); };
+    try { r.start(); } catch (e) { this.wrec = null; }
+  },
+  wakeStop() { clearTimeout(this.wt); this.wt = 0; if (this.wrec) { const r = this.wrec; this.wrec = null; r.onend = null; try { r.stop(); } catch (e) {} } },
+  wakeFire() { clearTimeout(this.wt); this.wt = 0; const rem = (this.wtxt || '').trim(); this.wtxt = ''; this.wakeStop(); if (this.conv) return; this.startConv(); if (words(rem).length >= 2) this.send(rem); },
   demo(s) { if (s === 'speaking') return this.speak('Questa è una prova della mia voce, per vedere come vibra il volto.');
     if (s === 'idle') { Avatar.setState('idle'); return; }
     clearTimeout(this.rt); Avatar.setState(s); this.status(s); setTimeout(() => this.idle(), 5000); }
 };
+document.addEventListener('visibilitychange', () => document.hidden ? Assistant.wakeStop() : Assistant.wakeStart());
 window.Store = Store; window.Assistant = Assistant;
 })();

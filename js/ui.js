@@ -1,10 +1,14 @@
 (() => {
 const $ = s => document.querySelector(s), g = id => document.getElementById(id), S = Store, d = S.d, B = document.body;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function insets() { const dk = $('#dock').getBoundingClientRect(); Avatar.setInsets({ top: $('#top').offsetHeight, bottom: innerHeight - dk.top + 44 }); }
+function insets(snap) {
+  const dk = $('#dock').getBoundingClientRect(), H = innerHeight, voice = B.dataset.m === 'voice', base = H - dk.top + 76;
+  Avatar.setInsets({ top: $('#top').offsetHeight, bottom: voice ? Math.max(base, H * .42) : base }, snap);   // vocale: avatar più piccolo
+  B.style.setProperty('--mt', (voice ? H * .66 : H * .42) + 'px'); B.style.setProperty('--mb', (H - dk.top + (voice ? 36 : 88)) + 'px');
+}
 function go(v) {
   B.dataset.v = v; if (v !== 'chat') Assistant.leave(); Avatar.run(v === 'chat'); $('#title').textContent = v === 'chat' ? d.cfg.name.toUpperCase() : 'HOME';
-  if (v === 'chat') { Assistant.status(); insets(); } else { $('#status span').textContent = 'Benvenuto'; renderHome(); }
+  if (v === 'chat') { Assistant.status(); insets(); renderMsgs(true); Assistant.wakeStart(); } else { $('#status span').textContent = 'Benvenuto'; renderHome(); }
 }
 function renderHome() {
   const c = S.last(), m = c ? c.msgs.slice(-8) : [];
@@ -41,10 +45,11 @@ function openChat(id) {
 }
 function calSheet() { sheet('Calendario', '<p class="mut">Qui vedrai gli impegni della giornata quando collegheremo il calendario.</p><button class="btn" disabled>Collega calendario (presto)</button>'); }
 function setSheet() {
-  sheet('Impostazioni', `<label>Parola di attivazione<input id="wk" value="${esc(d.cfg.wake)}"></label><p class="mut">Prova gli stati dell’avatar</p><div>` +
+  sheet('Impostazioni', `<label>Nomi con cui chiamarmi (separati da virgola)<input id="wk" value="${esc(d.cfg.wake)}"></label>${Assistant.DESK ? `<label class="chk"><input type="checkbox" id="won"${d.cfg.wakeOn ? ' checked' : ''}> Rispondi quando mi chiami a voce (solo computer, a pagina aperta)</label><label class="chk"><input type="checkbox" id="bg"${d.cfg.barge ? ' checked' : ''}> Interrompimi a voce mentre parlo (meglio con le cuffie)</label>` : '<p class="mut">Chiamata a voce e interruzione a voce sono disponibili solo su computer.</p>'}<p class="mut">Prova gli stati dell’avatar</p><div>` +
     [['listening', 'Ascolto'], ['thinking', 'Pensa'], ['speaking', 'Parla'], ['idle', 'Disperdi']].map(([k, n]) => `<button class="btn" data-t="${k}">${n}</button>`).join('') +
     `</div><label style="margin-top:14px">Feedback<textarea id="fb" rows="3" placeholder="Cosa miglioreresti?"></textarea></label><button class="btn" id="fs">Invia feedback</button><button class="btn dng" id="fx">Cancella tutti i dati</button>`, p => {
     g('wk').oninput = e => { d.cfg.wake = e.target.value; S.save(); };
+    if (g('won')) { g('won').onchange = e => { d.cfg.wakeOn = e.target.checked; S.save(); e.target.checked ? Assistant.wakeStart() : Assistant.wakeStop(); }; g('bg').onchange = e => { d.cfg.barge = e.target.checked; S.save(); }; }
     p.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { close(); go('chat'); Assistant.demo(b.dataset.t); });
     g('fs').onclick = () => { const t = g('fb').value.trim(); if (!t) return; d.fb.push({ t, ts: Date.now() }); S.save(); g('fb').value = ''; g('fs').textContent = 'Grazie! Salvato'; };
     g('fx').onclick = () => { if (confirm('Cancellare chat, impostazioni e feedback?')) { localStorage.removeItem('jv'); location.reload(); } }; });
@@ -55,7 +60,7 @@ g('form').onsubmit = e => { e.preventDefault(); const i = g('inp'), t = i.value;
 g('mic').onclick = () => Assistant.toggleConv();
 addEventListener('resize', () => B.dataset.v === 'chat' && insets());
 Avatar.setColors({ ...d.cfg.colors }); $('#title').textContent = d.cfg.name.toUpperCase();
-Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { insets(); Assistant.reset(); });
+Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { insets(true); Assistant.reset(); Assistant.wakeStart(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 // ---- telefono: niente zoom, tastiera, scorciatoia spazio (solo computer) ----
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
@@ -69,4 +74,15 @@ addEventListener('keydown', e => {
   e.preventDefault(); Assistant.toggleConv();
 });
 Assistant.initVoice();
+// ---- messaggi: chat scritta (scorrevole) e vocale (sottotitoli che salgono) ----
+const M = g('msgs'); let shown = 0, shownId = null;
+function renderMsgs(full) {
+  const c = d.chats.find(x => x.id === d.cur), all = c ? c.msgs : [], voice = B.dataset.m === 'voice';
+  if (voice || full || shownId !== d.cur || shown > all.length) { const l = voice ? all.slice(-4) : all;
+    M.innerHTML = l.map((m, i) => `<div class="m ${m.r}${voice ? ' o' + Math.min(3, l.length - 1 - i) : ''}">${esc(m.t)}</div>`).join(''); }
+  else all.slice(shown).forEach(m => M.insertAdjacentHTML('beforeend', `<div class="m ${m.r}">${esc(m.t)}</div>`));
+  shown = all.length; shownId = d.cur; M.scrollTop = M.scrollHeight;
+}
+Assistant.onMsg = renderMsgs;
+Assistant.onMode = m => { B.dataset.m = m; insets(); renderMsgs(true); };
 })();

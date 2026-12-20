@@ -16,6 +16,7 @@ const mix = (a, b, k) => [a[0]+(b[0]-a[0])*k, a[1]+(b[1]-a[1])*k, a[2]+(b[2]-a[2
 const DEF = { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' };
 let colors = { ...DEF }, W, H, DPR, aspect = .75, drawN = TOTAL, mode = 'dispersed', modeT = 0, st = 'idle', running = true, looping = false;
 let ins = { top: 70, bottom: 170 }, R = { x0: 0, y0: 0, rw: 1, rh: 1 };
+let Rt = { ...R }, Rref = { ...R }, bi = 170;   // rettangolo dell'avatar: si anima quando cambia modalità
 let lv = 0, lvT = 0, vis = 0, spd = 1, cur = hex(DEF.listening), tgt = cur, tintA = 0, tintAT = 0;
 const hx = new Float32Array(TOTAL), hy = new Float32Array(TOTAL), ph = new Float32Array(TOTAL), ux = new Float32Array(TOTAL), uy = new Float32Array(TOTAL),
   tx = new Float32Array(TOTAL), ty = new Float32Array(TOTAL), sz = new Float32Array(TOTAL), dl = new Float32Array(TOTAL), dir = new Float32Array(TOTAL),
@@ -44,9 +45,9 @@ function resize() {
   for (const c of [cv, fxc]) { c.width = W * DPR; c.height = H * DPR; c.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0); }
   layout();
 }
+function fit() { const rh0 = Math.max(100, H - ins.top - ins.bottom), rw = Math.min(W, rh0 * aspect) * .98, rh = rw / aspect; return { x0: (W - rw) / 2, y0: ins.top + (rh0 - rh) / 2, rw, rh }; }
 function layout() {
-  const rh0 = Math.max(100, H - ins.top - ins.bottom), rw = Math.min(W, rh0 * aspect) * .98, rh = rw / aspect;
-  R = { x0: (W - rw) / 2, y0: ins.top + (rh0 - rh) / 2, rw, rh };
+  Rt = fit(); R = { ...Rt }; Rref = { ...Rt }; bi = ins.bottom; const rw = R.rw, rh = R.rh;
   for (let i = 0; i < TOTAL; i++) {
     hx[i] = Math.random() * W; hy[i] = Math.random() * H; tx[i] = R.x0 + ux[i] * rw; ty[i] = R.y0 + uy[i] * rh;
     dl[i] = dust[i] ? .3 + Math.random() * 1.4 : clamp(uy[i], 0, 1) * 1.1 + Math.random() * .6;   // prima il volto, poi le spalle
@@ -90,7 +91,7 @@ function fxDraw(t, dt) {
   for (const b of BK) { const x = R.x0 + (b.u + .02*Math.sin(t*.2 + b.p)) * R.rw, y = R.y0 + (b.v + .015*Math.cos(t*.17 + b.p)) * R.rh;
     fc.globalAlpha = (.15 + .3*Math.abs(Math.sin(t*.6 + b.p))) * (.3 + .7*vis); fc.drawImage(b.w ? SW : SC, x - b.r, y - b.r, b.r*2, b.r*2); }
   // linea sonora sotto il busto: dritta in silenzio, segue la voce quando c'è segnale
-  { const ext = performance.now() - wTs < 200, n = WD.length, y = H - ins.bottom + 22, x0 = W * .06, x1 = W * .94, hM = Math.min(46, H * .06);
+  { const ext = performance.now() - wTs < 200, n = WD.length, y = H - bi + 22, x0 = W * .06, x1 = W * .94, hM = Math.min(30, H * .04);
     for (let i = 0; i < n; i++) { let v = 0; if (ext) v = WT[i]; else if (speak) v = lv * Math.sin(i * .9 + t * 24 + Math.sin(i * 2.3 + t * 7) * 2) * (.5 + .5 * Math.sin(t * 9 + i * .4)); WD[i] += (v - WD[i]) * Math.min(1, dt * 25); }
     for (const [lw, al] of [[5, .12], [1.5, .9]]) { fc.beginPath(); fc.lineWidth = lw; fc.strokeStyle = cs; fc.globalAlpha = al * (.5 + .5 * vis);
       for (let i = 0; i < n; i++) { const e = Math.pow(Math.sin(Math.PI * i / (n - 1)), .7), x = x0 + (x1 - x0) * i / (n - 1), yy = y - WD[i] * hM * e; i ? fc.lineTo(x, yy) : fc.moveTo(x, yy); }
@@ -143,6 +144,8 @@ function frame(now) {
   const k = Math.min(1, dt * 3), form = mode === 'forming' || mode === 'formed';
   lv += (lvT - lv) * Math.min(1, dt * 16); vis += ((form ? 1 : 0) - vis) * Math.min(1, dt * (form ? .9 : 2.5));
   cur = mix(cur, tgt, k); tintA += (tintAT - tintA) * k;
+  const ke = Math.min(1, dt * 5); for (const q_ of ['x0', 'y0', 'rw', 'rh']) R[q_] += (Rt[q_] - R[q_]) * ke; bi += (ins.bottom - bi) * ke;
+  const sx = R.rw / Rref.rw, ox = R.x0 - sx * Rref.x0, oy = R.y0 - sx * Rref.y0;
   ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
   const A = reduce ? 5 : 36, cx = R.x0 + R.rw * .5, cy = R.y0 + R.rh * .4, sp = reduce ? .3 : 1, speak = st === 'speaking';
   const amp = speak ? lv * 4.5 * sp : 0, scl = 1 + (speak ? lv * .014 * sp : 0) + (reduce ? 0 : .004 * Math.sin(t * 1.2));
@@ -154,7 +157,7 @@ function frame(now) {
     if (mode !== 'formed') { const f = .15 + (p_ % 1) * .25;
       dxp = hx[i] + A*Math.sin(t*f + p_) + A*.6*Math.sin(t*f*2.3 + p_*1.7); dyp = hy[i] + A*Math.cos(t*f*.9 + p_) + A*.6*Math.cos(t*f*1.9 + p_*2.1); }
     if (mode !== 'dispersed') {
-      fxp = cx + (tx[i] - cx) * scl; fyp = cy + (ty[i] - cy) * scl;
+      fxp = cx + (sx * tx[i] + ox - cx) * scl; fyp = cy + (sx * ty[i] + oy - cy) * scl;
       if (dust[i]) { fxp += 12*sp*Math.sin(t*.25 + p_); fyp += 12*sp*Math.cos(t*.21 + p_*1.3); }
       else if (!reduce) { fxp += 2.2*Math.sin(t*1.3 + p_) + .7*Math.sin(t*7 + p_*5); fyp += 2.2*Math.cos(t*1.1 + p_*1.3) + .7*Math.cos(t*8 + p_*4); }
       if (amp > .01) { fxp += fw[i]*amp*Math.sin(t*47 + p_*7); fyp += fw[i]*amp*Math.cos(t*53 + p_*3);
@@ -184,7 +187,7 @@ window.Avatar = {
   getState: () => st, setLevel(v) { lvT = clamp(v, 0, 1); },
   setWave(a) { if (!a) { wTs = 0; return; } for (let i = 0; i < 96; i++) WT[i] = a[Math.floor(i * a.length / 96)]; wTs = performance.now(); },
   setColors(c) { colors = { ...colors, ...c }; retarget(); },
-  setInsets(i) { ins = { ...ins, ...i }; layout(); },
+  setInsets(i, snap) { ins = { ...ins, ...i }; Rt = fit(); if (snap) layout(); },
   run(b) { running = b; if (b && !looping) { looping = true; last = performance.now(); requestAnimationFrame(frame); } }
 };
 })();
