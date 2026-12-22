@@ -85,3 +85,18 @@ input[type=color]{width:46px;height:34px;border:1px solid var(--bd);border-radiu
 .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.sh h3{color:var(--c);font-weight:600;letter-spacing:.06em}
 .item{display:block;width:100%;text-align:left;padding:12px;margin-bottom:8px;border-radius:14px;border:1px solid var(--bd);background:var(--bg)}.item small{display:block;opacity:.6;margin-top:2px}
 @media(min-width:900px){#home,#labbody{left:50%;right:auto;width:min(560px,100%);transform:translateX(-50%)}#stack{left:50%;right:auto;width:min(560px,100%);transform:translateX(-50%)}}
+
+/* ---- sheet: resto della pagina sfocato e trasparente dietro ---- */
+#sheet{background:rgba(3,10,24,.28);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
+#sp{background:linear-gradient(180deg,rgba(14,38,76,.72),rgba(6,18,40,.84));-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);max-height:82%;box-shadow:0 -10px 40px rgba(0,0,0,.45),0 -1px 0 rgba(53,200,255,.4)}
+#sp::before{content:"";display:block;width:42px;height:4px;border-radius:2px;background:rgba(160,210,255,.45);margin:-8px auto 12px}
+#sheet.on #sp{animation:sup .3s cubic-bezier(.2,.8,.2,1)}@keyframes sup{from{transform:translateY(40px);opacity:0}}
+/* ---- home su telefono ---- */
+#nav{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#home{padding-top:calc(72px + env(safe-area-inset-top))}
+.pn{background:linear-gradient(160deg,rgba(16,44,88,.55),rgba(6,18,40,.72));border-radius:18px;padding:14px;margin-bottom:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.hh{grid-template-columns:96px 1fr}.hh canvas{width:96px;height:96px}.ht b{font-size:14px}.ht small{font-size:12px}
+.car{gap:10px}.th{width:60px;height:60px}.btn{min-height:44px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.strip{gap:10px;padding:2px 2px 6px}.cth{width:132px;padding:10px;min-height:56px}
+.t6{gap:12px}.t6 button{min-height:92px}.t6 svg{width:30px;height:30px}
