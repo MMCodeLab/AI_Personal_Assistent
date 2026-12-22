@@ -97,19 +97,19 @@ function calSheet() { sheet('Calendario e permessi', '<div id="cs"></div>', () =
 function renderHome() {
   const chats = d.chats.filter(c => c.msgs.length).sort((a, b) => b.ts - a.ts), c = chats[0], u = c && c.msgs.filter(m => m.r === 'user').pop(), a = c && c.msgs.filter(m => m.r === 'ai').pop(), cu = cur();
   const T = (id, ic, t) => `<button data-tile="${id}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`;
-  g('home').innerHTML = `<div class="pn hh"><canvas id="hOrb" width="176" height="176"></canvas><div class="ht"><b>A.I. SYSTEM ONLINE</b><small>CORE STATUS: 100%</small><small class="ac">${esc(cu.n.toUpperCase())}</small></div>
+  g('home').innerHTML = `<div class="c1"><div class="pn hh"><canvas id="hOrb" width="176" height="176"></canvas><div class="ht"><b>A.I. SYSTEM ONLINE</b><small>CORE STATUS: 100%</small><small class="ac">${esc(cu.n.toUpperCase())}</small></div>
     <div class="sel"><b>AVATAR / CORE CONFIG</b><div class="car">${A.map(x => `<button class="th${x.id === cu.id ? ' on' : ''}" data-av="${x.id}"><canvas width="112" height="112" data-th="${x.id}"></canvas></button>`).join('')}</div><button class="bar" data-go="lab">PERSONALIZZA AVATAR</button></div></div>
     <p class="vl">VOICE ASSISTANT: ACTIVE | MULTI-MODAL SYNC</p>
     <div class="pn"><div class="ph"><b>ULTIMA CONVERSAZIONE</b><small>${c ? 'RECENTE · ' + hm(c.ts) : '—'}</small></div>
       ${c ? `<div class="b user" style="max-width:100%;margin-bottom:6px">${esc(u ? u.t : '—')}</div><div class="b ai" style="max-width:100%">${esc(a ? a.t : '—')}</div>` : '<p class="mut">Nessuna chat ancora: parla o scrivi all’assistente.</p>'}
       <div class="play"><button class="pl" id="hPlay">▶</button>ASCOLTA L’ULTIMA RISPOSTA</div>
       <div class="acts"><button class="btn" id="hCont">CONTINUA CHAT</button><button class="btn" id="hHist">SFOGLIA CRONOLOGIA</button></div>
-      <div class="strip">${chats.slice(0, 14).map(x => `<button class="cth" data-c="${x.id}"><b>${esc(x.title)}</b><small>${hm(x.ts)} · ${x.msgs.length} msg</small></button>`).join('')}</div></div>
+      <div class="strip">${chats.slice(0, 14).map(x => `<button class="cth" data-c="${x.id}"><b>${esc(x.title)}</b><small>${hm(x.ts)} · ${x.msgs.length} msg</small></button>`).join('')}</div></div></div><div class="c2">
     <div class="pn"><div class="ph"><b>CALENDAR SYNC &amp; PERMISSIONS</b></div><div id="hCal"></div></div>
     <div class="pn" id="hDesk"><div class="ph"><b>CROSS-PLATFORM &amp; DESKTOP LINK</b></div><p class="kv">DESKTOP CLIENT: <b>NON COLLEGATO</b></p>
       ${['Desktop mirror', 'Shared clipboard', 'External compute sync'].map(t => `<div class="sw-row soon"><span>${t} <em>PRESTO</em></span><label class="sw"><input type="checkbox" disabled><i></i></label></div>`).join('')}
       <button class="btn" data-tile="set">IMPOSTAZIONI E PREFERENZE</button><p class="mut" style="margin-top:6px">Su computer: barra spaziatrice = avvia/chiudi conversazione.</p></div>
-    <div class="t6">${T('chats', '<path d="M4 5h16v11H9l-5 4z"/>', 'CHAT HISTORY')}${T('lab', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', 'AVATAR LAB')}${T('cal', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'CALENDAR')}${T('desk', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 'DESKTOP SYNC')}${T('set', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', 'CORE CONFIG')}${T('sec', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/>', 'SECURITY')}</div>`;
+    <div class="t6">${T('chats', '<path d="M4 5h16v11H9l-5 4z"/>', 'CHAT HISTORY')}${T('lab', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', 'AVATAR LAB')}${T('cal', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'CALENDAR')}${T('desk', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 'DESKTOP SYNC')}${T('set', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', 'CORE CONFIG')}${T('sec', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/>', 'SECURITY')}</div></div>`;
   const h = g('home'); thumbs(h); drawThumb(g('hOrb'), cu.id, d.cfg.colors.listening); calMount(g('hCal'));
   h.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { d.cfg.avatar = b.dataset.av; S.save(); applyAvatar(); renderHome(); });
   h.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));

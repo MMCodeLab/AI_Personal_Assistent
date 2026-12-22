@@ -100,3 +100,17 @@ input[type=color]{width:46px;height:34px;border:1px solid var(--bd);border-radiu
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .strip{gap:10px;padding:2px 2px 6px}.cth{width:132px;padding:10px;min-height:56px}
 .t6{gap:12px}.t6 button{min-height:92px}.t6 svg{width:30px;height:30px}
+
+/* ---- scrollbar scure e sottili, carosello pulito ---- */
+*{scrollbar-width:thin;scrollbar-color:rgba(53,200,255,.45) transparent}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:rgba(53,200,255,.4);border-radius:3px}::-webkit-scrollbar-track{background:transparent}
+.car,.strip{scrollbar-width:none}.car::-webkit-scrollbar,.strip::-webkit-scrollbar{display:none}
+.th{overflow:hidden}.th canvas{display:block}.car{overflow-y:hidden;-webkit-overflow-scrolling:touch}
+#home .c1,#home .c2{min-width:0}
+/* ---- desktop: nav e Home in colonne centrate ---- */
+@media(min-width:900px){
+ #nav{left:50%;right:auto;width:min(560px,100%);transform:translateX(-50%)}
+ #top{left:50%;right:auto;width:min(1100px,100%);transform:translateX(-50%)}
+ #home{left:50%;right:auto;width:min(1100px,100%);transform:translateX(-50%);grid-template-columns:1fr 1fr;gap:0 18px;align-content:start}
+ body[data-v=home] #home{display:grid}
+}

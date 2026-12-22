@@ -14,15 +14,21 @@ const glow = (c, x, y, r, col, a) => { const g = c.createRadialGradient(x, y, 0,
 const dot = (c, o, s) => { const z = s * o[3] + .4; c.fillRect(o[0] - z / 2, o[1] - z / 2, z, z); };
 const ring = (a, R, tilt, w, out) => { const x = Math.cos(a) * R, y0 = Math.sin(a) * R, y = y0 * Math.cos(tilt), z = y0 * Math.sin(tilt); out[0] = x * Math.cos(w) + z * Math.sin(w); out[1] = y; out[2] = -x * Math.sin(w) + z * Math.cos(w); return out; };
 
+function bubble(c, e, R0) {   // bolla di vetro che vibra con la voce
+  const t = e.t, a = e.act, v = e.vis, gl = e.p.glow, am = .006 + a * .05, rr = (th, L) => R0 * (1 + L * .012 + am * Math.sin(5 * th + t * (3 + L) + L) + am * .6 * Math.sin(8 * th - t * 4.3));
+  const path = L => { c.beginPath(); for (let j = 0; j <= 96; j++) { const th = j / 96 * TAU, r = rr(th, L), x = e.cx + Math.cos(th) * r, y = e.cy + Math.sin(th) * r; j ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
+  const bg = c.createRadialGradient(e.cx, e.cy, R0 * .5, e.cx, e.cy, R0); bg.addColorStop(0, rgba(e.col, .02 * v)); bg.addColorStop(.8, rgba(VIO, .08 * gl * v)); bg.addColorStop(1, rgba(e.col, clamp(.32 * gl, 0, 1) * v));
+  c.globalAlpha = 1; path(0); c.fillStyle = bg; c.fill();
+  for (let L = 0; L < 3; L++) { path(L); c.strokeStyle = rgba(L === 0 ? e.col : L === 1 ? VIO : [255, 150, 214], (.55 - L * .13) * v); c.lineWidth = 1.7 - L * .4; c.stroke(); }
+  c.strokeStyle = 'rgba(255,255,255,' + .35 * v + ')'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.arc(e.cx, e.cy, R0 * .94, 3.5, 4.4); c.stroke(); c.lineCap = 'butt';
+}
 // ===== Nexus: sfera di vetro, nucleo ambra a raggi, molti anelli ciano/ambra con scia =====
 const NF = Array.from({ length: 18 }, () => ({ a0: rn() * TAU, len: 1.2 + rn() * 2.4, R: .5 + rn() * .42, tilt: rn() * 3.14, w: rn() * 3.14, vio: rn() < .35, ph: rn() * 6 }));
 const NRG = [{ tilt: .35, w: .2, R: 1.02, amb: 0, sp: .9 }, { tilt: 1.1, w: 1, R: 1.12, amb: 0, sp: -.7 }, { tilt: .7, w: 2.1, R: 1.3, amb: 1, sp: .6 }, { tilt: 1.45, w: .4, R: 1.18, amb: 1, sp: -.8 }, { tilt: .2, w: 2.8, R: 1.35, amb: 0, sp: .5 }, { tilt: .95, w: 2.6, R: 1.08, amb: 1, sp: .75 }];
 const NS = Array.from({ length: 26 }, () => ({ a: rn() * TAU, b: Math.acos(2 * rn() - 1), r: .7 + rn() * .8, ph: rn() * 6, amb: rn() < .5 }));
 const nexus = { draw(c, e) {
   const P = camera(e), t = e.t, a = e.act, v = e.vis, gl = e.p.glow, S = e.S, R0 = S * .97;
-  const g = c.createRadialGradient(e.cx, e.cy, S * .2, e.cx, e.cy, R0);
-  g.addColorStop(0, rgba(e.col, .02 * v)); g.addColorStop(.78, rgba(e.col, .12 * gl * v)); g.addColorStop(.95, rgba(e.col, clamp(.4 * gl, 0, 1) * v)); g.addColorStop(1, rgba(e.col, .06 * v));
-  c.globalAlpha = 1; c.fillStyle = g; c.beginPath(); c.arc(e.cx, e.cy, R0, 0, TAU); c.fill(); c.strokeStyle = rgba(e.col, .5 * v); c.lineWidth = 1.4; c.stroke();
+  bubble(c, e, R0);
   c.lineWidth = .9;
   NF.forEach((f, i) => { c.strokeStyle = rgba(f.vio ? VIO : e.col, .38 * v); c.beginPath();
     for (let j = 0; j <= 22; j++) { const s = f.a0 + j / 22 * f.len + t * .15 * (i % 2 ? 1 : -1), r_ = f.R * (1 + .06 * Math.sin(j * .9 + t * 2 + f.ph) + a * .06 * Math.sin(t * 14 + j)), q = ring(s, r_, f.tilt, f.w, T3); P(q[0], q[1], q[2], O); j ? c.lineTo(O[0], O[1]) : c.moveTo(O[0], O[1]); }
@@ -122,12 +128,6 @@ const nebula = { draw(c, e) {
   CR.forEach(s => { const an = s.a + t * .08 / (s.r + .3); P(Math.cos(an) * s.r, s.h + Math.sin(t * .6 + s.a) * .05, Math.sin(an) * s.r, O); const sz = s.s * (e.S / 150) * O[3], rot = s.rot + t * s.sp, n = s.v.length;
     c.beginPath(); s.v.forEach((rv, k) => { const ag = rot + k / n * TAU, px = O[0] + Math.cos(ag) * sz * rv, py = O[1] + Math.sin(ag) * sz * rv * .8; k ? c.lineTo(px, py) : c.moveTo(px, py); }); c.closePath();
     c.globalAlpha = 1; c.fillStyle = 'rgba(170,215,255,' + .1 * v + ')'; c.fill(); c.strokeStyle = 'rgba(255,255,255,' + .5 * v + ')'; c.lineWidth = 1; c.stroke(); });
-  const R0 = e.S * 1.22, am = .006 + a * .05, bg = c.createRadialGradient(e.cx, e.cy, R0 * .6, e.cx, e.cy, R0);   // bolla vibrante intorno alla galassia
-  bg.addColorStop(0, rgba(e.col, 0)); bg.addColorStop(.85, rgba(VIO, .07 * gl * v)); bg.addColorStop(1, rgba(e.col, .22 * gl * v)); c.globalAlpha = 1; c.fillStyle = bg; c.beginPath(); c.arc(e.cx, e.cy, R0 * 1.02, 0, TAU); c.fill();
-  for (let L = 0; L < 3; L++) { c.beginPath(); for (let j = 0; j <= 96; j++) { const th = j / 96 * TAU, rr = R0 * (1 + L * .012 + am * Math.sin(5 * th + t * (3 + L) + L) + am * .6 * Math.sin(8 * th - t * 4.3));
-      j ? c.lineTo(e.cx + Math.cos(th) * rr, e.cy + Math.sin(th) * rr) : c.moveTo(e.cx + Math.cos(th) * rr, e.cy + Math.sin(th) * rr); }
-    c.closePath(); c.strokeStyle = rgba(L === 0 ? e.col : L === 1 ? VIO : [255, 150, 214], (.55 - L * .13) * v); c.lineWidth = 1.7 - L * .4; c.stroke(); }
-  c.strokeStyle = 'rgba(255,255,255,' + .35 * v + ')'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.arc(e.cx, e.cy, R0 * .94, 3.5, 4.4); c.stroke(); c.lineCap = 'butt';
   c.globalAlpha = 1;
 } };
 
