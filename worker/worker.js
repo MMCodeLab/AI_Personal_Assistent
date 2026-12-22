@@ -1,13 +1,13 @@
-// Jarvis — Cloudflare Worker: proxy verso Groq (la chiave resta segreta qui, mai nell'app).
+// Assistente AI — Cloudflare Worker: proxy verso Groq (la chiave resta segreta qui, mai nell'app).
 // Segreto da creare su Cloudflare (Settings -> Runtime -> Variables and secrets): GROQ_API_KEY
 // Opzionale (tipo Text): ALLOWED_ORIGINS = "http://localhost:8000,https://tuo-sito.pages.dev"  (limita chi può usare il Worker)
 
 const MODEL = 'openai/gpt-oss-120b';   // lo stesso già usato in MyGym; per risposte più veloci si può provare un modello più piccolo
 
-const system = (name) => `Sei ${name}, un assistente vocale personale in stile Jarvis. Parli italiano, con tono cordiale, sicuro e un filo ironico.
+const system = (name, ctx) => `Sei ${name}, un assistente vocale personale. Parli italiano, con tono cordiale, sicuro e un filo ironico.
 Le tue risposte vengono LETTE AD ALTA VOCE: scrivi frasi brevi e naturali (di solito 1-3 frasi), senza elenchi, markdown, emoji o simboli.
 Se serve una spiegazione lunga, dai prima la risposta in breve e offriti di approfondire. Se non sai una cosa, dillo.
-Adesso sono le ${new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full', timeStyle: 'short' })} (ora italiana).`;
+Adesso sono le ${new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full', timeStyle: 'short' })} (ora italiana).${ctx ? '\n' + ctx : ''}`;
 
 const cors = (o) => ({ 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
 const json = (data, status, o) => new Response(JSON.stringify(data), { status, headers: { ...cors(o), 'Content-Type': 'application/json' } });
@@ -31,13 +31,13 @@ export default {
       .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
     if (!msgs.length) return json({ error: 'Nessun messaggio.' }, 400, origin);
-    const name = String(body.name || 'Jarvis').slice(0, 20);
+    const name = String(body.name || 'Assistente').slice(0, 20), ctx = String(body.context || '').slice(0, 1500);
 
     try {
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, messages: [{ role: 'system', content: system(name) }, ...msgs], temperature: 0.7, max_tokens: 1500 }),
+        body: JSON.stringify({ model: MODEL, messages: [{ role: 'system', content: system(name, ctx) }, ...msgs], temperature: 0.7, max_tokens: 1500 }),
       });
       if (!res.ok) return json({ error: 'Groq ha risposto con un errore.', detail: await res.text() }, 502, origin);
       const data = await res.json();

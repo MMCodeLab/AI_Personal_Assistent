@@ -1,8 +1,8 @@
 (() => {
-const DEF = { name: 'Jarvis', voice: '', wake: 'ehi jarvis', barge: false, wakeOn: false, colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
+const DEF = { name: 'Assistente', voice: '', wake: 'ehi assistente', barge: false, wakeOn: false, avatar: 'humanoid', hue: null, pcol: false, params: { density: 1, freq: 1, glow: 1, auto: true, lite: !!(navigator.deviceMemory && navigator.deviceMemory <= 3) }, colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
 let d = null; try { d = JSON.parse(localStorage.getItem('jv')); } catch (e) {}
 d = d || {}; d.chats = d.chats || []; d.fb = d.fb || [];
-d.cfg = { ...DEF, ...(d.cfg || {}), colors: { ...DEF.colors, ...((d.cfg || {}).colors || {}) } };
+d.cfg = { ...DEF, ...(d.cfg || {}), colors: { ...DEF.colors, ...((d.cfg || {}).colors || {}) }, params: { ...DEF.params, ...((d.cfg || {}).params || {}) } };
 const save = () => { try { localStorage.setItem('jv', JSON.stringify(d)); } catch (e) {} };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const $ = s => document.querySelector(s);
@@ -37,7 +37,7 @@ const Assistant = {
   reset() { const c = d.chats.find(c => c.id === d.cur); this.caption(c && c.msgs.length ? '' : 'Come posso aiutarti oggi?', true); this.status(); this.onMsg && this.onMsg(true); },
   toListening() { Avatar.setState('listening'); this.status('listening'); },
   idle() { Avatar.setState('listening'); Avatar.setLevel(0); this.status('listening'); clearTimeout(this.rt); this.rt = setTimeout(() => this.rest(), 4000); },
-  rest() { const i = $('#inp'); if (this.conv || this.micOn || (document.activeElement === i && i.value)) { this.rt = setTimeout(() => this.rest(), 4000); return; } Avatar.setState('idle'); this.status('idle'); },
+  rest() { const i = $('#inp'); if (this.conv || this.micOn || document.body.dataset.v === 'lab' || (document.activeElement === i && i.value)) { this.rt = setTimeout(() => this.rest(), 4000); return; } Avatar.setState('idle'); this.status('idle'); },
 
   // ---------- voce: UNA sola voce, scelta una volta e bloccata ----------
   voiceScore(v) { const n = v.name.toLowerCase(); if (!v.lang.toLowerCase().startsWith('it')) return -1; let s = 0;
@@ -85,9 +85,10 @@ const Assistant = {
   async think(hist) {
     const url = (window.JARVIS || {}).WORKER_URL;
     if (!url) return 'Manca l’indirizzo del Worker: incollalo nel file js/config.js.';
+    const context = window.Calendar ? await window.Calendar.aiContext() : '';   // solo se i permessi del calendario lo consentono
     const ctl = this.ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, messages: hist.slice(-20) }), signal: ctl.signal });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, context, messages: hist.slice(-20) }), signal: ctl.signal });
       clearTimeout(to); const j = await r.json();
       if (!r.ok || !j.reply) throw new Error(j.error || r.status);
       return String(j.reply).replace(/[*_`#>~]/g, '').trim();
@@ -101,7 +102,7 @@ const Assistant = {
   },
   startConv() {
     if (!SR) { this.caption('Il riconoscimento vocale non è disponibile qui. Prova ad aprire l’app in Safari o Chrome (non dalla schermata Home).'); return; }
-    this.unlock(); clearTimeout(this.rt); this.conv = true; this.micOn = true; this.lastAct = Date.now(); this.fast = 0; this.okOnce = false;
+    this.unlock(); clearTimeout(this.rt); this.cT0 = Date.now(); this.conv = true; this.micOn = true; this.lastAct = Date.now(); this.fast = 0; this.okOnce = false;
     $('#mic').classList.add('on'); this.wakeStop(); this.onMode && this.onMode('voice'); this.toListening(); this.caption('Ti ascolto…');
     this.wd = setInterval(() => { if (this.conv && Avatar.getState() === 'listening' && Date.now() - this.lastAct > 90000) this.stopConv('Conversazione chiusa per inattività.'); }, 5000);
     if (FULL) this.tap().then(() => this.conv && this.startRec()); else { this.startRec(); this.tick(); }
