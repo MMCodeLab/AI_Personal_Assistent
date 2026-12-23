@@ -118,12 +118,20 @@ for (let k = 0; k < NBN; k++) { const hz = rn() < .12, r = Math.pow(rn(), hz ? .
   nR[k] = r; nA[k] = hz ? rn() * TAU : r * 5 + arm * TAU / 3 + g * (.22 + .3 * r); nY[k] = (rn() - .5) * .12 * (1 - r * .5); nS[k] = hz ? .5 : .6 + rn() * 1.3; nAl[k] = hz ? .25 : .35 + .55 * (1 - r * .5);
   NC[r < .16 ? 0 : (Math.floor(r * 3.2 + arm * .8 + rn() * 1.2) % 4) + 1].push(k); }
 const CR = Array.from({ length: 12 }, () => ({ r: .25 + rn() * .85, a: rn() * TAU, h: (rn() - .5) * .25, s: 12 + rn() * 24, rot: rn() * TAU, sp: (rn() - .5) * 1.2, v: Array.from({ length: 4 + Math.floor(rn() * 3) }, () => .6 + rn() * .4) }));
+const nHx = new Float32Array(NBN), nHy = new Float32Array(NBN), nDl = new Float32Array(NBN), nDr = new Float32Array(NBN);
+for (let k = 0; k < NBN; k++) { nHx[k] = rn(); nHy[k] = rn(); nDl[k] = nR[k] * .35 + rn() * .25; nDr[k] = rn() < .5 ? -1 : 1; }
 const nebula = { draw(c, e) {
-  const P = camera({ ...e, rotX: e.rotX + .35 }), t = e.t, a = e.act, v = e.vis, gl = e.p.glow, frac = clamp(e.n / 2200, .25, 1);
+  const P = camera({ ...e, rotX: e.rotX + .35 }), t = e.t, a = e.act, v = e.vis, gl = e.p.glow, frac = clamp(e.n / 2200, .25, 1), md = e.mode || 'formed', tm = e.tm || 0, dur = e.dur || 1, W = e.W || 400, H = e.H || 400;
   glow(c, e.cx, e.cy, e.S * 1.15, mixc(e.col, VIO, .5), .16 * gl * v);
   for (let b = 0; b < 5; b++) { c.fillStyle = rgba(mixc(PAL[b], e.col, .25), 1); const L = NC[b], n = Math.floor(L.length * frac);
     for (let q = 0; q < n; q++) { const k = L[q], r = nR[k], ang = nA[k] + t * .32 / (.22 + r) * (1 + a * .5), rr = r * (1 + a * .06 * Math.sin(t * 13 + k));
-      P(rr * Math.cos(ang), nY[k] + a * .03 * Math.sin(t * 9 + k), rr * Math.sin(ang), O); c.globalAlpha = nAl[k] * v * (b === 0 ? 1.2 : 1); dot(c, O, nS[k]); } }
+      P(rr * Math.cos(ang), nY[k] + a * .03 * Math.sin(t * 9 + k), rr * Math.sin(ang), O);
+      let x = O[0], y = O[1], f = 1;
+      if (md !== 'formed') {   // stessa animazione di Prometheus: particelle sparse -> spirale -> galassia
+        const p = md === 'dispersed' ? 0 : clamp((tm - nDl[k]) / dur, 0, 1), s = p * p * (3 - 2 * p); f = md === 'forming' ? s : md === 'dispersing' ? 1 - s : 0;
+        const hx = nHx[k] * W + 30 * Math.sin(t * .3 + k), hy = nHy[k] * H + 30 * Math.cos(t * .27 + k * 1.3);
+        if (f <= 0) { x = hx; y = hy; } else { const rem = 1 - f, an = rem * 5 * nDr[k], cs = Math.cos(an), sn = Math.sin(an), rx = hx - x, ry = hy - y; x += (rx * cs - ry * sn) * rem; y += (rx * sn + ry * cs) * rem; } }
+      const z = nS[k] * O[3] + .4; c.globalAlpha = nAl[k] * (.5 + .5 * f) * (b === 0 ? 1.2 : 1); c.fillRect(x - z / 2, y - z / 2, z, z); } }
   glow(c, e.cx, e.cy, e.S * (.45 + a * .2), e.warm, clamp(.95 * gl, 0, 1) * v); glow(c, e.cx, e.cy, e.S * .16, [255, 250, 230], .95 * v);
   CR.forEach(s => { const an = s.a + t * .08 / (s.r + .3); P(Math.cos(an) * s.r, s.h + Math.sin(t * .6 + s.a) * .05, Math.sin(an) * s.r, O); const sz = s.s * (e.S / 150) * O[3], rot = s.rot + t * s.sp, n = s.v.length;
     c.beginPath(); s.v.forEach((rv, k) => { const ag = rot + k / n * TAU, px = O[0] + Math.cos(ag) * sz * rv, py = O[1] + Math.sin(ag) * sz * rv * .8; k ? c.lineTo(px, py) : c.moveTo(px, py); }); c.closePath();

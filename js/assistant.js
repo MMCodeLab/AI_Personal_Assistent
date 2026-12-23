@@ -77,11 +77,11 @@ const Assistant = {
   async send(text) {
     text = (text || '').trim(); if (!text) return;
     this.unlock(); this.stopSpeaking(); if (this.ctl) { this.ctl.cancelled = true; this.ctl.abort(); }
-    clearTimeout(this.rt); this.lastAct = Date.now(); this.img = null; this.onImage && this.onImage(null); Store.add('user', text); this.caption('', true); this.onMsg && this.onMsg(); Avatar.setState('thinking'); this.status('thinking');
+    clearTimeout(this.rt); this.lastAct = Date.now(); this.cmds = []; Store.add('user', text); this.caption('', true); this.onMsg && this.onMsg(); Avatar.setState('thinking'); this.status('thinking');
     if (this.rec && !this.dup()) { try { this.rec.stop(); } catch (e) {} }   // telefoni: il microfono riparte quando ha finito di parlare
     const my = ++this.rid, hist = Store.cur().msgs.map(m => ({ role: m.r === 'ai' ? 'assistant' : 'user', content: m.t }));
     const reply = await this.think(hist); if (reply == null || my !== this.rid) return;
-    Store.add('ai', reply); this.onMsg && this.onMsg(); if (this.img) { const q = this.img; this.img = null; this.onImage && this.onImage(q); } this.speak(reply);
+    Store.add('ai', reply); this.onMsg && this.onMsg(); if (this.cmds && this.cmds.length) { const l = this.cmds; this.cmds = []; this.onCmds && this.onCmds(l); } this.speak(reply);
   },
   async think(hist) {
     const url = (window.JARVIS || {}).WORKER_URL;
@@ -89,10 +89,11 @@ const Assistant = {
     const context = window.Calendar ? await window.Calendar.aiContext() : '';   // solo se i permessi del calendario lo consentono
     const ctl = this.ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, context, about: d.cfg.about, persona: d.cfg.persona, recent: d.cfg.memOn ? Store.memory() : '', messages: hist.slice(-20) }), signal: ctl.signal });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, context, about: d.cfg.about, persona: d.cfg.persona, recent: d.cfg.memOn ? Store.memory() : '', ui: this.uiState ? this.uiState() : '', messages: hist.slice(-20) }), signal: ctl.signal });
       clearTimeout(to); const j = await r.json();
       if (!r.ok || !j.reply) throw new Error(j.error || r.status);
-      let txt = String(j.reply); const im = /\[IMG:\s*([^\]]+)\]/i.exec(txt); if (im) { txt = txt.replace(im[0], ''); this.img = im[1].trim(); }   // l'AI chiede di mostrare un'immagine
+      let txt = String(j.reply); this.cmds = [];
+      txt = txt.replace(/\[(IMG|MOVE|SIZE|CLOSE|AVATAR|COLOR|GO|PANEL)\s*:?\s*([^\]]*)\]/gi, (m, c, a) => { this.cmds.push({ c: c.toUpperCase(), a: a.split('|').map(x => x.trim()) }); return ''; });   // comandi dell'AI per controllare l'app
       return txt.replace(/[*_`#>~]/g, '').trim();
     } catch (e) { clearTimeout(to); if (ctl.cancelled) return null; console.error(e); return 'Non riesco a raggiungere il mio cervello AI in questo momento. Riprova tra poco.'; }
   },

@@ -93,7 +93,7 @@ function fxDraw(t, dt) {
   const NP = (u, v) => { const x = R.x0 + u * R.rw, y = R.y0 + v * R.rh; if (!rotating) return [x, y]; const zz = Math.sqrt(Math.max(0, 1 - ((u - .5) / .12) ** 2 - ((v - .385) / .17) ** 2)) * .11 * R.rw, c_ = R.x0 + R.rw * .5, d_ = R.y0 + R.rh * .4, dx = x - c_, dy = y - d_, x1 = dx * cYg + zz * sYg, z1 = -dx * sYg + zz * cYg; return [c_ + x1, d_ + dy * cXg - z1 * sXg]; };
   // bokeh
   for (const b of BK) { const x = R.x0 + (b.u + .02*Math.sin(t*.2 + b.p)) * R.rw, y = R.y0 + (b.v + .015*Math.cos(t*.17 + b.p)) * R.rh;
-    fc.globalAlpha = (.15 + .3*Math.abs(Math.sin(t*.6 + b.p))) * (.3 + .7*vis) * P_.glow; fc.drawImage(b.w ? SW : SC, x - b.r, y - b.r, b.r*2, b.r*2); }
+    fc.globalAlpha = (.15 + .3*Math.abs(Math.sin(t*.6 + b.p))) * (kind === 'humanoid' || kind === 'nebula' ? .3 + .7*vis : vis) * P_.glow; fc.drawImage(b.w ? SW : SC, x - b.r, y - b.r, b.r*2, b.r*2); }
   // linea sonora sotto il busto: dritta in silenzio, segue la voce quando c'è segnale
   { const ext = performance.now() - wTs < 200, n = WD.length, y = H - wb, x0 = W * .06, x1 = W * .94, hM = Math.min(30, H * .04);
     let sa = 0; for (let i = 0; i < n; i++) { let v = 0; if (ext) v = WT[i]; else if (speak) v = lv * Math.sin(i * .9 + t * 24 + Math.sin(i * 2.3 + t * 7) * 2) * (.5 + .5 * Math.sin(t * 9 + i * .4)); WD[i] += (v - WD[i]) * Math.min(1, dt * 25); sa += Math.abs(WD[i]); } mact = Math.min(1, sa / n * 2.4);
@@ -157,12 +157,12 @@ function frame(now) {
   const A = reduce ? 5 : 36, cx = R.x0 + R.rw * .5, cy = R.y0 + R.rh * .4, sp = reduce ? .3 : 1, speak = st === 'speaking';
   const amp = speak ? lv * 4.5 * sp : 0, scl = 1 + (speak ? lv * .014 * sp : 0) + (reduce ? 0 : .004 * Math.sin(t * 1.2));
   const scan = st === 'thinking' ? (t * .6 % 1.2) - .1 : -9, tm = t - modeT; let done = true;
-  const act = Math.max(lv, mact), dur = reduce || P_.lite ? .6 : 1.0, proc = kind !== 'humanoid' && window.ProcAvatars && window.ProcAvatars[kind] && mode !== 'dispersed';
+  const act = Math.max(lv, mact), dur = reduce || P_.lite ? .6 : 1.0, proc = kind !== 'humanoid' && window.ProcAvatars && window.ProcAvatars[kind] && (mode !== 'dispersed' || kind === 'nebula');
   if (proc) { const e = ENV; e.t = t * P_.freq * (reduce ? .3 : 1); e.dt = dt; e.cx = R.x0 + R.rw * .5; e.cy = R.y0 + R.rh * .5; e.S = Math.min(R.rw, R.rh) * .42 * (.65 + .35 * ease(clamp(vis, 0, 1)));
-    e.rotY = ry; e.rotX = rx; e.lv = lv; e.act = act; e.st = st; e.col = cur; e.warm = warmC; e.n = Math.floor(PBASE * P_.density * (P_.lite ? .5 : 1)); e.vis = clamp(vis, 0, 1); e.W = W; e.H = H;
+    e.mode = mode; e.tm = tm; e.dur = dur; e.rotY = ry; e.rotX = rx; e.lv = lv; e.act = act; e.st = st; e.col = cur; e.warm = warmC; e.n = Math.floor(PBASE * P_.density * (P_.lite ? .5 : 1)); e.vis = clamp(vis, 0, 1); e.W = W; e.H = H;
     window.ProcAvatars[kind].draw(ctx, e); ctx.globalAlpha = 1; }   // avatar procedurale (3D)
   const frac = Math.min(drawN, TOTAL * P_.density * (P_.lite ? .5 : 1)) / TOTAL, mS = 1 / DPR;
-  if (!proc) {
+  if (kind === 'humanoid') {   // solo Prometheus ha le particelle in standby (Nebula le disegna da sola)
   for (let b = 0; b < NB; b++) { const s0 = bs[b], e0 = s0 + Math.ceil((bs[b + 1] - s0) * frac); if (e0 <= s0) continue; ctx.fillStyle = bcs[b];
   for (let j = s0; j < e0; j++) { const i = order[j];
     const p_ = ph[i]; let dxp = 0, dyp = 0, fxp = 0, fyp = 0, x, y;
@@ -186,7 +186,7 @@ function frame(now) {
     if (s < mS) s = mS; ctx.fillRect(Math.round(x * DPR) / DPR, Math.round(y * DPR) / DPR, s, s);   // pixel pieni: niente sfocatura su Retina
   } }
   }
-  if (proc) { if (mode === 'forming' && vis > .9) mode = 'formed'; if (mode === 'dispersing' && vis < .04) mode = 'dispersed'; }
+  if (proc) { const nb = kind === 'nebula', ft = tm > dur + .7; if (mode === 'forming' && (nb ? ft : vis > .9)) mode = 'formed'; if (mode === 'dispersing' && (nb ? ft : vis < .04)) mode = 'dispersed'; }
   else { if (done && mode === 'forming') mode = 'formed'; if (done && mode === 'dispersing') mode = 'dispersed'; }
   if (tintA > .01 && !proc) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(${cur[0]|0},${cur[1]|0},${cur[2]|0},${tintA})`; ctx.fillRect(0, 0, W, H); }
   ctx.globalCompositeOperation = 'source-over';

@@ -131,3 +131,13 @@ input[type=color]{width:46px;height:34px;border:1px solid var(--bd);border-radiu
 #holo small{font-size:10px;letter-spacing:.14em;color:#8fd8ff;text-shadow:0 0 8px #000;text-align:center}
 @keyframes holoIn{from{clip-path:inset(0 0 100% 0);filter:blur(8px) brightness(2);opacity:0}}@keyframes scan{from{top:0}to{top:82%}}
 body.holo #stage,body.holo #fx{opacity:.5;transition:opacity .5s}
+
+/* ---- immagini a particelle + iPhone a schermo intero sotto la Dynamic Island ---- */
+#holo{position:fixed;left:0;right:0;top:0;bottom:0;z-index:4;display:block;padding:0;gap:0;pointer-events:none}
+body:not([data-v=chat]) #holo{display:none}
+.hitem{position:absolute;pointer-events:auto;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}.hitem:active{cursor:grabbing}
+.hitem canvas{width:100%;height:100%;display:block}
+.hitem small{position:absolute;left:0;right:0;top:100%;margin-top:6px;text-align:center;font-size:9px;letter-spacing:.14em;color:#8fd8ff;text-shadow:0 0 8px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hx{position:absolute;top:-12px;right:-12px;width:26px;height:26px;border-radius:50%;border:1px solid var(--bd);background:rgba(6,18,40,.85);color:var(--c);font-size:16px;line-height:1;z-index:2}
+body.holo #stage,body.holo #fx{opacity:.55}
+#hud{top:calc(5px + env(safe-area-inset-top))}

@@ -20,7 +20,7 @@ function insets(snap) {
   B.style.setProperty('--ot', top + 'px'); B.style.setProperty('--ob', bottom + 'px');
 }
 function go(v) {
-  const prev = B.dataset.v; hideHolo(); B.dataset.v = v; if (v !== 'chat') Assistant.leave();
+  const prev = B.dataset.v; B.dataset.v = v; if (v !== 'chat') Assistant.leave();
   if (prev === 'lab' && v !== 'lab') { Avatar.setKind(d.cfg.avatar); Avatar.setParams(d.cfg.params); }
   Avatar.run(v !== 'home'); close();
   $('#title').textContent = v === 'chat' ? d.cfg.name.toUpperCase() + ' // LINKED' : v === 'home' ? 'A.I. SYSTEM ONLINE' : 'AVATAR LAB';
@@ -176,21 +176,81 @@ setInterval(() => {   // telemetria HUD
   g('tR').textContent = { speaking: 'RISPONDE', thinking: 'ELABORA', listening: 'IN ASCOLTO' }[st] || 'STANDBY';
 }, 500);
 
-// ---- immagini a ologramma (ricerca su Wikipedia, nessuna chiave) ----
-const HOLO = g('holo'); let holoT = 0;
-function hideHolo() { clearTimeout(holoT); HOLO.classList.remove('on'); B.classList.remove('holo'); }
-async function showHolo(q) {
-  if (!q) return hideHolo();
-  for (const lang of ['it', 'en']) { try {
-    const j = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=700&format=json&origin=*`)).json();
-    const p = Object.values((j.query || {}).pages || {}).filter(x => x.thumbnail).sort((a, b) => a.index - b.index)[0]; if (!p) continue;
-    HOLO.innerHTML = `<div class="hbox"><img src="${esc(p.thumbnail.source)}" alt=""><i class="scan"></i><b class="cn a"></b><b class="cn b"></b><b class="cn c"></b><b class="cn d"></b></div><small>${esc(p.title.toUpperCase())} · WIKIPEDIA</small>`;
-    HOLO.classList.add('on'); B.classList.add('holo'); clearTimeout(holoT); holoT = setTimeout(hideHolo, 25000); return; } catch (e) {} }
+// ---- immagini a particelle (Wikipedia, nessuna chiave): si formano, si trascinano e l'AI può spostarle ----
+const HOLO = g('holo'), HL = [], BCS = Array.from({ length: 216 }, (_, k) => `rgb(${(k / 36 | 0) * 51},${((k / 6 | 0) % 6) * 51},${(k % 6) * 51})`);
+let hn = 0, hRaf = 0; const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+const PP = { centro: [.5, .5], sinistra: [.27, .5], destra: [.73, .5], alto: [.5, .27], basso: [.5, .73], 'alto-sinistra': [.27, .27], 'alto-destra': [.73, .27], 'basso-sinistra': [.27, .73], 'basso-destra': [.73, .73] };
+const SZ = { piccola: .6, media: 1, grande: 1.4 };
+const area = () => { const t = parseFloat(B.style.getPropertyValue('--ot')) || 90, b = parseFloat(B.style.getPropertyValue('--ob')) || 300; return { y: t, w: innerWidth, h: Math.max(120, innerHeight - b - t) }; };
+function hPos(it, pos) { const k = String(pos || '').toLowerCase().trim(), f = PP[k] || PP.centro, A_ = area(); it.pos = PP[k] ? k : 'centro'; it.cx = f[0] * A_.w; it.cy = A_.y + f[1] * A_.h; }
+function hPlace(it, anim) {
+  const A_ = area(), base = Math.min(A_.w * .62, A_.h * .72, 380) * (HL.filter(x => !x.out).length > 1 ? .72 : 1) * it.k; let w = base, h = base / it.asp; if (h > A_.h * .85) { h = A_.h * .85; w = h * it.asp; }
+  const el = it.el; el.style.transition = anim ? 'left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .5s,height .5s' : 'none';
+  el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.left = it.cx - w / 2 + 'px'; el.style.top = it.cy - h / 2 + 'px'; it.w = w;
 }
-HOLO.onclick = hideHolo;
+function hRun() { if (!hRaf) hRaf = requestAnimationFrame(hLoop); }
+function hLoop(now) {
+  hRaf = 0; if (!HL.length) return; if (B.dataset.v !== 'chat') { hRaf = requestAnimationFrame(hLoop); return; }
+  const t = now / 1000, scan = ((t * .45) % 1.4) - .2;
+  for (const it of HL) {
+    const c = it.ctx, tm = t - it.t0, to = it.out ? t - it.out : 0; if (it.out && to > 1.6) { it.dead = true; continue; }
+    c.clearRect(0, 0, it.CW, it.CH); c.globalCompositeOperation = 'lighter'; const sf = Math.max(1.1, it.CW / it.w);
+    for (let b = 0; b < 216; b++) { const s0 = it.bs[b], e0 = it.bs[b + 1]; if (e0 <= s0) continue; c.fillStyle = BCS[b];
+      for (let j = s0; j < e0; j++) { const i = it.order[j]; let p = cl((tm - it.dl[i]) / 1.5, 0, 1); p = p * p * (3 - 2 * p); if (it.out) p *= 1 - cl((to - it.dl[i] * .3) / 1.1, 0, 1);
+        const rem = 1 - p, an = rem * 4 * it.dir[i], cs = Math.cos(an), sn = Math.sin(an), tx = it.u[i] * it.CW, ty = it.v[i] * it.CH, rx = it.sx[i] - tx, ry = it.sy[i] - ty, sh = p > .99 ? 1 : 0;
+        const s = it.sz[i] * sf * (1 + (Math.abs(it.v[i] - scan) < .04 ? 1.2 : 0));
+        c.fillRect(tx + (rx * cs - ry * sn) * rem + sh * Math.sin(t * 1.4 + i) * .9, ty + (rx * sn + ry * cs) * rem + sh * Math.cos(t * 1.2 + i * 1.3) * .9, s, s); } }
+  }
+  let rm = false; for (let k = HL.length - 1; k >= 0; k--) if (HL[k].dead) { HL[k].el.remove(); HL.splice(k, 1); rm = true; }
+  if (rm) { HL.forEach(x => hPlace(x, true)); B.classList.toggle('holo', HL.some(x => !x.out)); }
+  if (HL.length) hRaf = requestAnimationFrame(hLoop);
+}
+async function wikiImg(q) { for (const lang of ['it', 'en']) { try {
+  const j = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=700&format=json&origin=*`)).json();
+  const p = Object.values((j.query || {}).pages || {}).filter(x => x.thumbnail).sort((a, b) => a.index - b.index)[0]; if (p) return p; } catch (e) {} } return null; }
+async function holoAdd(q, pos, size) {
+  const p = await wikiImg(q); if (!p) return; const im = new Image(); im.crossOrigin = 'anonymous';
+  await new Promise(ok => { im.onload = ok; im.onerror = ok; im.src = p.thumbnail.source; }); if (!im.naturalWidth) return;
+  const asp = cl(im.naturalWidth / im.naturalHeight, .45, 2.4), CW = 400, CH = Math.round(CW / asp), sw = 150, sh = Math.round(sw / asp), oc = document.createElement('canvas'); oc.width = sw; oc.height = sh;
+  const og = oc.getContext('2d', { willReadFrequently: true }); og.drawImage(im, 0, 0, sw, sh); let px_; try { px_ = og.getImageData(0, 0, sw, sh).data; } catch (e) { return; }
+  const N = Assistant.DESK ? 9000 : 4500, cdf = new Float32Array(sw * sh); let sum = 0;
+  for (let i = 0; i < sw * sh; i++) { const l = (.2126 * px_[4 * i] + .7152 * px_[4 * i + 1] + .0722 * px_[4 * i + 2]) / 255; sum += (l * l * .8 + .06) * (px_[4 * i + 3] / 255); cdf[i] = sum; } if (!sum) return;
+  const it = { n: ++hn, title: p.title, asp, CW, CH, k: SZ[(size || '').toLowerCase()] || 1, u: new Float32Array(N), v: new Float32Array(N), sx: new Float32Array(N), sy: new Float32Array(N), dl: new Float32Array(N), dir: new Float32Array(N), sz: new Float32Array(N), key: new Uint8Array(N), t0: performance.now() / 1000, out: 0 };
+  const lv = n => Math.min(5, Math.round(n / 51));
+  for (let k = 0; k < N; k++) { let lo = 0, hi = cdf.length - 1; const r = Math.random() * sum; while (lo < hi) { const m = (lo + hi) >> 1; cdf[m] < r ? lo = m + 1 : hi = m; }
+    const R = px_[4 * lo] * .7 + 33, G = px_[4 * lo + 1] * .7 + 65, Bl = px_[4 * lo + 2] * .7 + 77, an = Math.random() * 6.283, rad = CW * (.7 + Math.random() * .9);
+    it.u[k] = (lo % sw + Math.random()) / sw; it.v[k] = ((lo / sw | 0) + Math.random()) / sh; it.key[k] = lv(R) * 36 + lv(G) * 6 + lv(Bl); it.sz[k] = .9 + (R + G + Bl) / 765 * 1.4;
+    it.sx[k] = CW / 2 + Math.cos(an) * rad; it.sy[k] = CH / 2 + Math.sin(an) * rad * .8; it.dl[k] = it.v[k] * .9 + Math.random() * .3; it.dir[k] = Math.random() < .5 ? -1 : 1; }
+  it.bs = new Uint32Array(217); for (let k = 0; k < N; k++) it.bs[it.key[k] + 1]++; for (let b = 0; b < 216; b++) it.bs[b + 1] += it.bs[b];
+  const fp = it.bs.slice(0, 216); it.order = new Uint32Array(N); for (let k = 0; k < N; k++) it.order[fp[it.key[k]]++] = k;
+  it.el = document.createElement('div'); it.el.className = 'hitem'; it.el.innerHTML = `<canvas width="${CW}" height="${CH}"></canvas><small>${it.n} · ${esc(p.title.toUpperCase())}</small><button class="hx" aria-label="Chiudi">×</button><b class="cn a"></b><b class="cn b"></b><b class="cn c"></b><b class="cn d"></b>`;
+  it.cv = it.el.querySelector('canvas'); it.ctx = it.cv.getContext('2d'); HOLO.appendChild(it.el);
+  it.el.addEventListener('pointerdown', e => { if (e.target.closest('.hx')) return; it.drag = { dx: e.clientX - it.cx, dy: e.clientY - it.cy }; it.el.setPointerCapture(e.pointerId); });
+  it.el.addEventListener('pointermove', e => { if (!it.drag) return; it.cx = cl(e.clientX - it.drag.dx, 20, innerWidth - 20); it.cy = cl(e.clientY - it.drag.dy, 60, innerHeight - 80); it.pos = 'libera'; hPlace(it, false); });
+  ['pointerup', 'pointercancel'].forEach(t => it.el.addEventListener(t, () => { it.drag = null; })); it.el.querySelector('.hx').onclick = () => holoClose(String(it.n));
+  const act = HL.filter(x => !x.out); if (!pos && act.length === 1 && act[0].pos === 'centro') { hPos(act[0], 'sinistra'); pos = 'destra'; }
+  HL.push(it); hPos(it, pos); HL.forEach(x => hPlace(x, x !== it)); B.classList.add('holo'); hRun();
+}
+const holoGet = n => HL.find(x => x.n === n && !x.out) || [...HL].reverse().find(x => !x.out);
+function holoClose(a) { const all = !a || /tutt|all/i.test(a), n = parseInt(a); HL.forEach(it => { if ((all || it.n === n) && !it.out) { it.out = performance.now() / 1000; it.el.style.transition = 'opacity 1.2s ease .3s'; it.el.style.opacity = '0'; } }); HL.filter(x => !x.out).forEach(x => hPlace(x, true)); B.classList.toggle('holo', HL.some(x => !x.out)); }
+const COLORS = { rosso: 0, arancione: 25, ambra: 38, giallo: 52, verde: 130, turchese: 170, ciano: 190, azzurro: 200, blu: 225, viola: 270, magenta: 300, fucsia: 310, rosa: 330 };
+function setHue(h) { d.cfg.hue = h; d.cfg.colors = { listening: hsl(h, 100, 55), thinking: hsl(h + 75, 100, 66), speaking: hsl(h - 150, 100, 58) }; Avatar.setColors({ ...d.cfg.colors }); S.save(); }
+function runCmd({ c, a }) {   // l'AI controlla l'app con questi comandi
+  const al = (a[0] || '').toLowerCase(), num = parseInt(a[0]), arg = isNaN(num) ? [0, a[0], a[1]] : [num, a[1], a[2]];
+  if (c === 'IMG') holoAdd(a[0], a[1], a[2]);
+  else if (c === 'MOVE') { const it = holoGet(arg[0]); if (it) { hPos(it, arg[1]); hPlace(it, true); } }
+  else if (c === 'SIZE') { const it = holoGet(arg[0]); if (it) { it.k = SZ[String(arg[1]).toLowerCase()] || 1; hPlace(it, true); } }
+  else if (c === 'CLOSE') holoClose(a[0]);
+  else if (c === 'AVATAR') { const x = A.find(v => v.id === al || v.n.toLowerCase().includes(al)); if (x && al) { d.cfg.avatar = x.id; S.save(); applyAvatar(); } }
+  else if (c === 'COLOR') { if (/original|predefin|default/.test(al)) { d.cfg.colors = { ...S.DEF.colors }; d.cfg.hue = null; Avatar.setColors({ ...d.cfg.colors }); S.save(); } else if (COLORS[al] != null) setHue(COLORS[al]); }
+  else if (c === 'GO') go(['chat', 'home', 'lab'].includes(al) ? al : 'chat');
+  else if (c === 'PANEL') { d.cfg.pcol = /nascond|chiud/.test(al); S.save(); applyPanel(); insets(); }
+}
+Assistant.uiState = () => 'Immagini aperte: ' + (HL.filter(x => !x.out).map(x => `${x.n}=${x.title} (${x.pos})`).join('; ') || 'nessuna') + '. Avatar attuale: ' + cur().n + '.';
+addEventListener('resize', () => HL.forEach(x => { if (x.pos !== 'libera') hPos(x, x.pos); hPlace(x, false); }));
 // ---- avvio: ogni apertura = chat nuova (le precedenti restano in cronologia) ----
 d.cur = null; S.save();
-Assistant.onMsg = renderMsgs; Assistant.onImage = showHolo;
+Assistant.onMsg = renderMsgs; Assistant.onCmds = l => l.forEach(runCmd);
 Assistant.onMode = m => { B.dataset.m = m; $('#modeTxt').textContent = B.dataset.v === 'lab' ? 'ANTEPRIMA // 3D' : m === 'voice' ? 'LIVE SESSION // VOICE MODE' : 'LIVE SESSION // CHAT MODE'; insets(); renderMsgs(true); };
 applyAvatar(); applyPanel(); $('#title').textContent = d.cfg.name.toUpperCase() + ' // LINKED'; g('inp').placeholder = 'Chiedi qualcosa a ' + d.cfg.name + '…';
 Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { go('chat'); insets(true); Assistant.reset(); Assistant.wakeStart(); });
