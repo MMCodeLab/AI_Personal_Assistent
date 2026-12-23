@@ -20,7 +20,7 @@ function insets(snap) {
   B.style.setProperty('--ot', top + 'px'); B.style.setProperty('--ob', bottom + 'px');
 }
 function go(v) {
-  const prev = B.dataset.v; B.dataset.v = v; if (v !== 'chat') Assistant.leave();
+  const prev = B.dataset.v; hideHolo(); B.dataset.v = v; if (v !== 'chat') Assistant.leave();
   if (prev === 'lab' && v !== 'lab') { Avatar.setKind(d.cfg.avatar); Avatar.setParams(d.cfg.params); }
   Avatar.run(v !== 'home'); close();
   $('#title').textContent = v === 'chat' ? d.cfg.name.toUpperCase() + ' // LINKED' : v === 'home' ? 'A.I. SYSTEM ONLINE' : 'AVATAR LAB';
@@ -60,13 +60,15 @@ function openChat(id) {
 }
 function setSheet() {
   const dsk = Assistant.DESK ? `<label class="chk"><input type="checkbox" id="won"${d.cfg.wakeOn ? ' checked' : ''}> Rispondi quando mi chiami a voce (solo computer, a pagina aperta)</label><label class="chk"><input type="checkbox" id="bg"${d.cfg.barge ? ' checked' : ''}> Interrompimi a voce mentre parlo (meglio con le cuffie)</label>` : '<p class="mut">Chiamata a voce e interruzione a voce: solo su computer.</p>';
-  sheet('Impostazioni', `<label>Nomi con cui chiamarmi (separati da virgola)<input id="wk" value="${esc(d.cfg.wake)}"></label>${dsk}<p class="mut">Prova gli stati dell’avatar</p><div>` +
+  sheet('Impostazioni', `<label>Nomi con cui chiamarmi (separati da virgola)<input id="wk" value="${esc(d.cfg.wake)}"></label>${dsk}<label>Cosa deve sapere di te<textarea id="ab" rows="2" placeholder="Es.: mi chiamo Marco, studio al liceo…">${esc(d.cfg.about)}</textarea></label><label>Come deve comportarsi<textarea id="pe" rows="2" placeholder="Es.: risposte brevi e simpatiche">${esc(d.cfg.persona)}</textarea></label><label class="chk"><input type="checkbox" id="mem"${d.cfg.memOn ? ' checked' : ''}> Ricorda i temi delle chat passate</label><p class="mut">Prova gli stati dell’avatar</p><div>` +
     [['listening', 'Ascolto'], ['thinking', 'Pensa'], ['speaking', 'Parla'], ['idle', 'Disperdi']].map(([k, n]) => `<button class="btn" data-t="${k}">${n}</button>`).join('') +
-    '</div><label style="margin-top:14px">Feedback<textarea id="fb" rows="3" placeholder="Cosa miglioreresti?"></textarea></label><button class="btn" id="fs">Invia feedback</button><button class="btn dng" id="fx">Cancella tutti i dati</button>', p => {
+    '</div><label style="margin-top:14px">Feedback<textarea id="fb" rows="3" placeholder="Cosa miglioreresti?"></textarea></label><button class="btn" id="fs">Invia feedback</button><button class="btn" id="ex">Esporta chat</button><button class="btn dng" id="fx">Cancella tutti i dati</button>', p => {
     g('wk').oninput = e => { d.cfg.wake = e.target.value; S.save(); };
+    g('ab').oninput = e => { d.cfg.about = e.target.value; S.save(); }; g('pe').oninput = e => { d.cfg.persona = e.target.value; S.save(); }; g('mem').onchange = e => { d.cfg.memOn = e.target.checked; S.save(); };
     if (g('won')) { g('won').onchange = e => { d.cfg.wakeOn = e.target.checked; S.save(); e.target.checked ? Assistant.wakeStart() : Assistant.wakeStop(); }; g('bg').onchange = e => { d.cfg.barge = e.target.checked; S.save(); }; }
     p.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { close(); go('chat'); Assistant.demo(b.dataset.t); });
     g('fs').onclick = () => { const t = g('fb').value.trim(); if (!t) return; d.fb.push({ t, ts: Date.now() }); S.save(); g('fb').value = ''; g('fs').textContent = 'Grazie! Salvato'; };
+    g('ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d.chats, null, 1)], { type: 'application/json' })); a.download = 'chat.json'; a.click(); };
     g('fx').onclick = wipe; });
 }
 function wipe() { if (confirm('Cancellare chat, impostazioni, calendario e feedback?')) { localStorage.removeItem('jv'); localStorage.removeItem('jv.cal'); location.reload(); } }
@@ -174,9 +176,21 @@ setInterval(() => {   // telemetria HUD
   g('tR').textContent = { speaking: 'RISPONDE', thinking: 'ELABORA', listening: 'IN ASCOLTO' }[st] || 'STANDBY';
 }, 500);
 
+// ---- immagini a ologramma (ricerca su Wikipedia, nessuna chiave) ----
+const HOLO = g('holo'); let holoT = 0;
+function hideHolo() { clearTimeout(holoT); HOLO.classList.remove('on'); B.classList.remove('holo'); }
+async function showHolo(q) {
+  if (!q) return hideHolo();
+  for (const lang of ['it', 'en']) { try {
+    const j = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=700&format=json&origin=*`)).json();
+    const p = Object.values((j.query || {}).pages || {}).filter(x => x.thumbnail).sort((a, b) => a.index - b.index)[0]; if (!p) continue;
+    HOLO.innerHTML = `<div class="hbox"><img src="${esc(p.thumbnail.source)}" alt=""><i class="scan"></i><b class="cn a"></b><b class="cn b"></b><b class="cn c"></b><b class="cn d"></b></div><small>${esc(p.title.toUpperCase())} · WIKIPEDIA</small>`;
+    HOLO.classList.add('on'); B.classList.add('holo'); clearTimeout(holoT); holoT = setTimeout(hideHolo, 25000); return; } catch (e) {} }
+}
+HOLO.onclick = hideHolo;
 // ---- avvio: ogni apertura = chat nuova (le precedenti restano in cronologia) ----
 d.cur = null; S.save();
-Assistant.onMsg = renderMsgs;
+Assistant.onMsg = renderMsgs; Assistant.onImage = showHolo;
 Assistant.onMode = m => { B.dataset.m = m; $('#modeTxt').textContent = B.dataset.v === 'lab' ? 'ANTEPRIMA // 3D' : m === 'voice' ? 'LIVE SESSION // VOICE MODE' : 'LIVE SESSION // CHAT MODE'; insets(); renderMsgs(true); };
 applyAvatar(); applyPanel(); $('#title').textContent = d.cfg.name.toUpperCase() + ' // LINKED'; g('inp').placeholder = 'Chiedi qualcosa a ' + d.cfg.name + '…';
 Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { go('chat'); insets(true); Assistant.reset(); Assistant.wakeStart(); });

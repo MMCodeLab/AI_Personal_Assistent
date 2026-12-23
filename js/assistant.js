@@ -1,5 +1,5 @@
 (() => {
-const DEF = { name: 'Assistente', voice: '', wake: 'ehi assistente', barge: false, wakeOn: false, avatar: 'humanoid', hue: null, pcol: false, params: { density: 1, freq: 1, glow: 1, auto: true, lite: !!(navigator.deviceMemory && navigator.deviceMemory <= 3) }, colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
+const DEF = { name: 'Assistente', voice: '', wake: 'ehi assistente', barge: false, wakeOn: false, about: '', persona: '', memOn: true, avatar: 'humanoid', hue: null, pcol: false, params: { density: 1, freq: 1, glow: 1, auto: true, lite: !!(navigator.deviceMemory && navigator.deviceMemory <= 3) }, colors: { listening: '#00d0ff', thinking: '#a070ff', speaking: '#ffb040' } };
 let d = null; try { d = JSON.parse(localStorage.getItem('jv')); } catch (e) {}
 d = d || {}; d.chats = d.chats || []; d.fb = d.fb || [];
 d.cfg = { ...DEF, ...(d.cfg || {}), colors: { ...DEF.colors, ...((d.cfg || {}).colors || {}) }, params: { ...DEF.params, ...((d.cfg || {}).params || {}) } };
@@ -10,7 +10,8 @@ const Store = { d, save, DEF,
   cur() { let c = d.chats.find(c => c.id === d.cur); if (!c) { c = { id: uid(), title: 'Nuova chat', ts: Date.now(), msgs: [] }; d.chats.unshift(c); d.cur = c.id; save(); } return c; },
   newChat() { d.cur = null; save(); },
   add(r, t) { const c = this.cur(); c.msgs.push({ r, t, ts: Date.now() }); if (r === 'user' && c.msgs.filter(m => m.r === 'user').length === 1) c.title = t.slice(0, 40); c.ts = Date.now(); save(); },
-  last() { return d.chats.slice().sort((a, b) => b.ts - a.ts).find(c => c.msgs.length) || null; } };
+  last() { return d.chats.slice().sort((a, b) => b.ts - a.ts).find(c => c.msgs.length) || null; },
+  memory() { return d.chats.filter(c => c.id !== d.cur && c.msgs.length).sort((a, b) => b.ts - a.ts).slice(0, 6).map(c => { const u = c.msgs.find(m => m.r === 'user'); return (u ? u.t : c.title).slice(0, 70); }).join(' | '); } };   // temi delle chat passate
 const TXT = { listening: 'Attivo e in ascolto', thinking: 'Sto pensando…', speaking: 'Sto parlando…', idle: 'In pausa' };
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const DESK = matchMedia('(hover:hover) and (pointer:fine)').matches;
@@ -76,11 +77,11 @@ const Assistant = {
   async send(text) {
     text = (text || '').trim(); if (!text) return;
     this.unlock(); this.stopSpeaking(); if (this.ctl) { this.ctl.cancelled = true; this.ctl.abort(); }
-    clearTimeout(this.rt); this.lastAct = Date.now(); Store.add('user', text); this.caption('', true); this.onMsg && this.onMsg(); Avatar.setState('thinking'); this.status('thinking');
+    clearTimeout(this.rt); this.lastAct = Date.now(); this.img = null; this.onImage && this.onImage(null); Store.add('user', text); this.caption('', true); this.onMsg && this.onMsg(); Avatar.setState('thinking'); this.status('thinking');
     if (this.rec && !this.dup()) { try { this.rec.stop(); } catch (e) {} }   // telefoni: il microfono riparte quando ha finito di parlare
     const my = ++this.rid, hist = Store.cur().msgs.map(m => ({ role: m.r === 'ai' ? 'assistant' : 'user', content: m.t }));
     const reply = await this.think(hist); if (reply == null || my !== this.rid) return;
-    Store.add('ai', reply); this.onMsg && this.onMsg(); this.speak(reply);
+    Store.add('ai', reply); this.onMsg && this.onMsg(); if (this.img) { const q = this.img; this.img = null; this.onImage && this.onImage(q); } this.speak(reply);
   },
   async think(hist) {
     const url = (window.JARVIS || {}).WORKER_URL;
@@ -88,10 +89,11 @@ const Assistant = {
     const context = window.Calendar ? await window.Calendar.aiContext() : '';   // solo se i permessi del calendario lo consentono
     const ctl = this.ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, context, messages: hist.slice(-20) }), signal: ctl.signal });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.cfg.name, context, about: d.cfg.about, persona: d.cfg.persona, recent: d.cfg.memOn ? Store.memory() : '', messages: hist.slice(-20) }), signal: ctl.signal });
       clearTimeout(to); const j = await r.json();
       if (!r.ok || !j.reply) throw new Error(j.error || r.status);
-      return String(j.reply).replace(/[*_`#>~]/g, '').trim();
+      let txt = String(j.reply); const im = /\[IMG:\s*([^\]]+)\]/i.exec(txt); if (im) { txt = txt.replace(im[0], ''); this.img = im[1].trim(); }   // l'AI chiede di mostrare un'immagine
+      return txt.replace(/[*_`#>~]/g, '').trim();
     } catch (e) { clearTimeout(to); if (ctl.cancelled) return null; console.error(e); return 'Non riesco a raggiungere il mio cervello AI in questo momento. Riprova tra poco.'; }
   },
 
