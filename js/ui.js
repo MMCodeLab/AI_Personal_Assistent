@@ -180,6 +180,6 @@ Assistant.onMsg = renderMsgs;
 Assistant.onMode = m => { B.dataset.m = m; $('#modeTxt').textContent = B.dataset.v === 'lab' ? 'ANTEPRIMA // 3D' : m === 'voice' ? 'LIVE SESSION // VOICE MODE' : 'LIVE SESSION // CHAT MODE'; insets(); renderMsgs(true); };
 applyAvatar(); applyPanel(); $('#title').textContent = d.cfg.name.toUpperCase() + ' // LINKED'; g('inp').placeholder = 'Chiedi qualcosa a ' + d.cfg.name + '…';
 Avatar.init(window.REF_DATA || 'assets/reference.png').then(() => { go('chat'); insets(true); Assistant.reset(); Assistant.wakeStart(); });
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); }); }   // nuova versione = ricarica da sola
 Assistant.initVoice();
 })();
