@@ -140,7 +140,7 @@ window.AVATARS = [
 window.drawThumb = (cv, id, hex) => {
   const c = cv.getContext('2d'), s = cv.width; c.clearRect(0, 0, s, s);
   if (id === 'humanoid') { const im = new Image(); im.onload = () => { c.clearRect(0, 0, s, s); c.drawImage(im, im.width * .1, im.height * .08, im.width * .8, im.width * .8, 0, 0, s, s); }; im.src = window.REF_DATA || 'assets/reference.png'; return; }
-  const e = { t: 1.7, dt: .016, cx: s / 2, cy: s / 2, S: s * .34, rotY: .6, rotX: .15, lv: .2, act: .2, st: 'listening', col: hex2(hex || '#00d0ff'), warm: [255, 176, 96], n: 700, p: { density: 1, freq: 1, glow: 1 }, vis: 1 };
+  const e = { t: 1.7, dt: .016, cx: s / 2, cy: s / 2, S: s * .29, rotY: .35, rotX: .15, lv: .2, act: .2, st: 'listening', col: hex2(hex || '#00d0ff'), warm: [255, 176, 96], n: 700, p: { density: 1, freq: 1, glow: 1 }, vis: 1 };
   c.globalCompositeOperation = 'lighter'; PA[id].draw(c, e); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
 };
 })();

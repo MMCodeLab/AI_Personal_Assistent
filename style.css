@@ -114,3 +114,8 @@ input[type=color]{width:46px;height:34px;border:1px solid var(--bd);border-radiu
  #home{left:50%;right:auto;width:min(1100px,100%);transform:translateX(-50%);grid-template-columns:1fr 1fr;gap:0 18px;align-content:start}
  body[data-v=home] #home{display:grid}
 }
+
+/* ---- miniature avatar: quadrate e centrate (prima l'altezza veniva stirata) ---- */
+.th{display:flex;align-items:center;justify-content:center}
+.th canvas{width:100%;height:auto;aspect-ratio:1/1;display:block}
+.hh canvas{aspect-ratio:1/1}
